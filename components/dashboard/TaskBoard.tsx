@@ -76,11 +76,9 @@ const SINGLE_BOARD = "board";
 /**
  * The task the log time dialog is open for. `completing` means the entry was
  * asked for by a drop on Completed, and saving it moves the card there.
- * `timeOnly` is the quick entry from a completed card's Log time button.
  */
 type TimePrompt = DragCard & {
   completing: boolean;
-  timeOnly?: boolean;
   logs?: BoardTimeLog[];
 };
 
@@ -693,7 +691,6 @@ export default function TaskBoard({
                                           reopenCount: card.reopenCount,
                                           group,
                                           completing: false,
-                                          timeOnly: true,
                                           logs: card.timeLogs,
                                         }),
                                     },
@@ -913,7 +910,7 @@ export default function TaskBoard({
 
       {timePrompt ? (
         <LogTimeDialog
-          key={`${timePrompt.id}-${timePrompt.completing}-${timePrompt.timeOnly ?? false}`}
+          key={`${timePrompt.id}-${timePrompt.completing}`}
           taskId={timePrompt.id}
           taskTitle={timePrompt.title}
           today={today}
@@ -922,7 +919,6 @@ export default function TaskBoard({
           onClose={() => setTimePrompt(null)}
           onSaved={handleTimeSaved}
           completing={timePrompt.completing}
-          timeOnly={timePrompt.timeOnly}
           savedLogs={timePrompt.logs}
         />
       ) : null}

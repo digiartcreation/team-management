@@ -9,9 +9,10 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import { loadTaskBoardsByAssignee, loadWatchedBoard } from "@/lib/taskBoard";
 import { createBroadcastNotification } from "@/app/notifications/actions";
 import TextareaWithBullet from "@/components/ui/TextareaWithBullet";
+import { officeDate } from "@/lib/officeTime";
 
 function todayInputValue() {
-  return new Date().toLocaleDateString("en-CA");
+  return officeDate(new Date()).toISOString().slice(0, 10);
 }
 
 export default async function Home() {

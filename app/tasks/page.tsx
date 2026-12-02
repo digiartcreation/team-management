@@ -34,7 +34,7 @@ import {
   isTaskStatus,
 } from "@/lib/taskStatus";
 import { buildReopenHistory, countReopenNotes } from "@/lib/reopenHistory";
-import { formatOfficeDate, officeInstant } from "@/lib/officeTime";
+import { formatOfficeDate, officeDate, officeInstant } from "@/lib/officeTime";
 import { UNMAPPED_SERVICE, parseDateInput } from "@/lib/reportFilters";
 import { UNMAPPED_SERVICE_LABEL, serviceNameOf } from "@/lib/reports";
 
@@ -45,7 +45,7 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 });
 
 function todayInputValue() {
-  return new Date().toLocaleDateString("en-CA");
+  return officeDate(new Date()).toISOString().slice(0, 10);
 }
 
 const priorityOptions = ["low", "medium", "high"];

@@ -11,20 +11,12 @@ type LogTimeDialogProps = {
   taskTitle: string;
   /** Today as "YYYY-MM-DD": the default entry date, and the latest allowed. */
   today: string;
-  /**
-   * How many times the task has been reopened. Above zero the entry belongs to
-   * a reopen cycle, which is what makes the note mandatory.
-   */
+  /** How many times the task has been reopened. */
   reopenCount: number;
   open: boolean;
   onClose: () => void;
   onSaved: () => void;
   completing: boolean;
-  /**
-   * Just the time spent, logged against today: the quick entry from a
-   * completed card. A reopened task still asks for its required note.
-   */
-  timeOnly?: boolean;
   /** Entries already logged, listed under "Saved time". */
   savedLogs?: BoardTimeLog[];
 };
@@ -67,7 +59,6 @@ export default function LogTimeDialog({
   onClose,
   onSaved,
   completing,
-  timeOnly = false,
   savedLogs = [],
 }: LogTimeDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -76,8 +67,6 @@ export default function LogTimeDialog({
     LogTimeState,
     FormData
   >(logTaskTime, null);
-  // Rework has to say what it was for, so on a reopened task the note is no
-  // longer the optional afterthought it is on the original run.
   const onReopen = isOnReopenCycle(reopenCount);
 
   useEffect(() => {
@@ -129,7 +118,7 @@ export default function LogTimeDialog({
                 : "Log time"}
           </h2>
           <p className="mt-1 break-words text-sm text-slate-500">{taskTitle}</p>
-          {onReopen && !timeOnly ? (
+          {onReopen ? (
             <p className="mt-2 rounded-md border border-[#A05DD0]/45 bg-[#F8F7FB] px-3 py-2 text-sm text-[#770FC2]">
               This task has been reopened {reopenCount}{" "}
               {reopenCount === 1 ? "time" : "times"}. Time saved here counts
@@ -158,46 +147,22 @@ export default function LogTimeDialog({
           </select>
         </fieldset>
 
-        {timeOnly ? (
-          <input type="hidden" name="date" value={today} />
-        ) : (
-          <label className="grid gap-2">
-            <span className={labelClass}>Date Of Work Completion</span>
-            <input
-              name="date"
-              type="date"
-              defaultValue={today}
-              max={today}
-              required
-              className={fieldClass}
-            />
-          </label>
-        )}
+        <label className="grid gap-2">
+          <span className={labelClass}>Work date</span>
+          <input
+            name="date"
+            type="date"
+            defaultValue={today}
+            max={today}
+            required
+            className={fieldClass}
+          />
+        </label>
 
-        {timeOnly && !onReopen ? null : (
-          <label className="grid gap-2">
-            <span className={labelClass}>
-              {onReopen ? "Note (required)" : "Note (optional)"}
-            </span>
-            <input
-              name="note"
-              type="text"
-              required={onReopen}
-              placeholder={
-                onReopen
-                  ? "Eg: re-export after client feedback"
-                  : "Eg: first cut and colour pass"
-              }
-              className={fieldClass}
-            />
-            {onReopen ? (
-              <span className="text-xs text-slate-500">
-                Say what the rework was for. Reopened hours are reported on
-                their own, so they cannot go in unexplained.
-              </span>
-            ) : null}
-          </label>
-        )}
+        <label className="grid gap-2">
+          <span className={labelClass}>Reason (optional)</span>
+          <input name="note" type="text" className={fieldClass} />
+        </label>
 
         {savedLogs.length > 0 ? (
           <details className="rounded-md border border-slate-200">

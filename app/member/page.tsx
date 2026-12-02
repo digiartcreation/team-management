@@ -6,6 +6,7 @@ import TaskBoard from "@/components/dashboard/TaskBoard";
 import WatchingBoard from "@/components/dashboard/WatchingBoard";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import { columnTotal, loadTaskBoard, loadWatchedBoard } from "@/lib/taskBoard";
+import { officeDate } from "@/lib/officeTime";
 
 // Only used by the welcome header, which is commented out for now.
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -14,7 +15,7 @@ function formatRole(role?: string | null) {
 }
 
 function todayInputValue() {
-  return new Date().toLocaleDateString("en-CA");
+  return officeDate(new Date()).toISOString().slice(0, 10);
 }
 
 export default async function MemberDashboardPage() {

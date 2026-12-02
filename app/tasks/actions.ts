@@ -91,7 +91,7 @@ function resolveReopenCycle(
 
 /**
  * The completion time a status move writes: the day the work was finished,
- * which is the latest "Date of Work Completion" logged on the run being
+ * which is the latest work date logged on the run being
  * completed -- not the moment someone got round to moving the card. Logged
  * for today, or with nothing logged, that is now; logged for an earlier day,
  * it is the start of that day on the office clock.
@@ -890,16 +890,11 @@ function parseLogDate(raw: string) {
 
   const date = new Date(`${raw}T00:00:00.000Z`);
 
-  if (Number.isNaN(date.getTime())) {
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== raw) {
     throw new Error("Select a valid date.");
   }
 
-  // Compare against tomorrow UTC so "today" is valid in every timezone.
-  const cutoff = new Date();
-  cutoff.setUTCHours(0, 0, 0, 0);
-  cutoff.setUTCDate(cutoff.getUTCDate() + 1);
-
-  if (date > cutoff) {
+  if (date > officeDate(new Date())) {
     throw new Error("Time cannot be logged for a future date.");
   }
 
@@ -1015,12 +1010,6 @@ export async function logTaskTime(
 
   if (!(await canLogTaskTime(sessionUser.id, sessionUser.role, task))) {
     return { error: "You cannot log time on this task." };
-  }
-
-  // Once a task has been sent back, the note stops being optional: rework that
-  // does not say what it was for is unaccountable hours on the reopen report.
-  if (isOnReopenCycle(task.reopenCount) && !note) {
-    return { error: "Add a note describing the reopened work." };
   }
 
   try {
