@@ -263,8 +263,7 @@ model TaskTimeLog {
   /// work done after the first reopen, and so on. Reopen hours total on their
   /// own from this without dropping out of the task's grand total.
   reopenCycle Int     @default(0)
-  /// Free text on the original run. Required once reopenCycle is above 0 --
-  /// rework has to say what it was for.
+  /// Optional reason for the time entry.
   note      String?  @db.Text
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

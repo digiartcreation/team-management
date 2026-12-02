@@ -1,7 +1,7 @@
 /**
  * The story of a task's returns, assembled from the two places it is recorded:
  * the TaskReopen row saying why it was sent back, and the time logs written
- * while that cycle was open, each carrying the note the log form insists on.
+ * while that cycle was open, which may carry a reason for the entry.
  *
  * Built from both rather than either, because each can exist without the other
  * -- a task reopened this morning has a reason and no hours yet, and a status
