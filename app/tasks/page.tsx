@@ -49,6 +49,7 @@ function todayInputValue() {
 }
 
 const priorityOptions = ["low", "medium", "high"];
+const INTERNAL_CLIENT = "__internal__";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -379,7 +380,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   }
 
   if (filters.clientId) {
-    where.clientId = filters.clientId;
+    where.clientId = filters.clientId === INTERNAL_CLIENT ? null : filters.clientId;
   }
 
   // Every service a task has been mapped to, as on the Reports page: it fills
@@ -593,6 +594,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
                 className="rounded-md border border-slate-300 px-3 py-2 text-sm"
               >
                 <option value="">All clients</option>
+                <option value={INTERNAL_CLIENT}>No client (Internal)</option>
                 {clientOptions.map((client) => (
                   <option key={client.id} value={client.id}>
                     {client.name}
