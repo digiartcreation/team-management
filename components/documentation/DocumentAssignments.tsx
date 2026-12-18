@@ -30,7 +30,7 @@ export default function DocumentAssignments({ doc, role }: Props) {
   const ownerName = doc.createdBy?.name ?? "Former employee";
 
   return (
-    <section aria-label="Document access" className="mt-5 rounded-lg border border-slate-200 p-4 text-sm">
+    <section aria-label="Document access" className="mt-4 rounded-lg border border-slate-200 p-3 sm:p-4 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-semibold text-slate-900">Document access</h2>
         {owner && (
@@ -40,10 +40,10 @@ export default function DocumentAssignments({ doc, role }: Props) {
           </Link>
         )}
       </div>
-      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+      <dl className="mt-3 grid grid-cols-2 gap-3">
         <div>
           <dt className="text-xs text-slate-500">{assigned ? "Assigned by" : "Document owner"}</dt>
-          <dd className="mt-1 break-words font-medium text-slate-800">
+          <dd className="mt-1 [overflow-wrap:anywhere] font-medium text-slate-800">
             {ownerName}{owner && " (you)"}
           </dd>
         </div>

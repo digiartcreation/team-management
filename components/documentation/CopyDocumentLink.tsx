@@ -21,8 +21,8 @@ export default function CopyDocumentLink({ id, isPublic }: { id: string; isPubli
     <>
       {isPublic && (
         <a href={path} target="_blank" rel="noreferrer"
-          className="rounded-md px-3 py-2 text-sm font-medium text-purple-700 hover:bg-purple-50">
-          Preview public view
+          className="inline-flex items-center justify-center rounded-md px-2 py-2 text-sm font-medium text-purple-700 hover:bg-purple-50">
+          <span>Preview<span className="max-sm:sr-only"> public view</span></span>
         </a>
       )}
       <button type="button" onClick={copy} aria-live="polite"

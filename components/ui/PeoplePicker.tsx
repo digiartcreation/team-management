@@ -97,7 +97,7 @@ export default function PeoplePicker({
           }}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder={selectionControl ? "Search employees by name or email" : "Search employees"}
+          placeholder={selectionControl ? "Search by name or email" : "Search employees"}
           aria-label={`Search employees to add as ${groupLabel}`}
           className="w-full rounded-t-md border-0 border-b border-slate-200 px-3 py-2 text-sm outline-none"
         />

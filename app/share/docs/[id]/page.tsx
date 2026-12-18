@@ -23,8 +23,8 @@ export default async function PublicDocumentPage({
   if (!doc) notFound();
 
   return (
-    <main className="mx-auto w-full max-w-4xl px-3 py-5 sm:px-6 sm:py-10">
-      <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-10">
+    <main className="mx-auto w-full max-w-4xl px-2 py-3 sm:px-6 sm:py-10">
+      <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-10">
         <header className="border-b border-slate-200 pb-5">
           <h1 className="break-words text-2xl font-semibold text-slate-950 sm:text-3xl">
             {doc.title}

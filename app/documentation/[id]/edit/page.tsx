@@ -47,10 +47,10 @@ export default async function EditDocumentationPage({
 
   return (
     <DashboardLayout>
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="docs-page mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
         <header>
           <BackLink href={`/documentation/${doc.id}?workspace=1`}>Back to Page</BackLink>
-          <h1 className="mt-3 text-2xl font-semibold tracking-normal text-slate-950">
+          <h1 className="mt-1 text-xl sm:mt-3 sm:text-2xl font-semibold tracking-normal text-slate-950">
             Edit Page
           </h1>
         </header>

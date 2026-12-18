@@ -19,7 +19,7 @@ export default function DocumentBody({ doc }: { doc: DocumentBodyData }) {
   return (
     <>
       <div
-        className="ck-content doc-content mt-6"
+        className="ck-content doc-content mt-4 sm:mt-6"
         dangerouslySetInnerHTML={{ __html: html }}
       />
 

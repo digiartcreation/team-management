@@ -3,6 +3,7 @@ import BackLink from "@/components/ui/BackLink";
 import { notFound, redirect } from "next/navigation";
 import { getShellSession, preloadShell } from "@/lib/shell";
 import { prisma } from "@/lib/prisma";
+import { getPage } from "@/lib/pagination";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
@@ -21,7 +22,7 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 const INDEX_LIMIT = 200;
 
 type DocumentationViewPageProps = {
-  searchParams: Promise<{ workspace?: string }>;
+  searchParams: Promise<{ workspace?: string; q?: string; tab?: string; page?: string }>;
   params: Promise<{ id: string }>;
 };
 
@@ -30,8 +31,9 @@ export default async function DocumentationViewPage({
   searchParams,
 }: DocumentationViewPageProps) {
   const { id } = await params;
+  const query = await searchParams;
   // Older copied links used the unqualified document URL, even for public pages.
-  if ((await searchParams).workspace !== "1") {
+  if (query.workspace !== "1") {
     const published = await prisma.documentation.findUnique({
       where: { id, visibility: "PUBLIC" },
       select: { id: true },
@@ -64,13 +66,16 @@ export default async function DocumentationViewPage({
 
   if (!doc) notFound();
   const role = documentRole(userId, doc);
+  const search = typeof query.q === "string" ? query.q.trim() : "";
+  const backHref = search
+    ? `/documentation?tab=${query.tab === "shared" ? "shared" : "mine"}&q=${encodeURIComponent(search)}&page=${getPage(query.page)}`
+    : doc.shares.length ? "/documentation?tab=shared" : "/documentation";
 
   return (
     <DashboardLayout>
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <BackLink href={role === "Owner" ? "/documentation" :
-          doc.shares.length ? "/documentation?tab=shared" : "/documentation?tab=shared&scope=all"}>
-          Back to Docs
+      <div className="docs-page mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+        <BackLink href={backHref}>
+          {search ? "Back to search results" : "Back to Docs"}
         </BackLink>
 
         <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -103,7 +108,7 @@ export default async function DocumentationViewPage({
             </ul>
           </nav>
 
-          <article className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
+          <article className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
             <header className="flex flex-col gap-4">
               <div className="min-w-0">
                 <p className="mb-2 text-xs font-semibold text-purple-700">
@@ -120,7 +125,7 @@ export default async function DocumentationViewPage({
                     : null}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap max-sm:[&>*:only-child]:col-span-2">
                 {doc.visibility !== "ONLY_ME" && <CopyDocumentLink id={doc.id} isPublic={doc.visibility === "PUBLIC"} />}
                 {role !== "Read" && <Link
                   href={`/documentation/${doc.id}/edit`}
