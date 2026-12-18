@@ -1,5 +1,6 @@
 "use client";
 
+import DocumentSharing, { type SharingProps } from "./DocumentSharing";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useActionState, useState } from "react";
@@ -22,7 +23,7 @@ const RichTextEditor = dynamic(
   }
 );
 
-type DocumentationFormProps = {
+type DocumentationFormProps = SharingProps & {
   action: (
     previous: DocumentationFormState,
     formData: FormData
@@ -33,6 +34,7 @@ type DocumentationFormProps = {
   cancelHref: string;
   page?: {
     id: string;
+    version: string;
     title: string;
     content: string;
   };
@@ -44,6 +46,7 @@ export default function DocumentationForm({
   pendingLabel,
   cancelHref,
   page,
+  ...sharing
 }: DocumentationFormProps) {
   const [state, formAction] = useActionState(action, null);
   // Both held here rather than left to the inputs: React resets a form after
@@ -54,9 +57,10 @@ export default function DocumentationForm({
   return (
     <ClickToSubmitForm
       action={formAction}
-      className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
+      className="rounded-lg border border-slate-200 bg-white p-3 shadow-sm sm:p-6"
     >
       {page ? <input type="hidden" name="id" value={page.id} /> : null}
+      {page && <input type="hidden" name="version" value={page.version} />}
       <input type="hidden" name="content" value={content} />
 
       <div className="grid gap-5">
@@ -69,7 +73,7 @@ export default function DocumentationForm({
             onChange={(event) => setTitle(event.target.value)}
             required
             maxLength={191}
-            placeholder="Eg: How we hand over a finished video"
+            placeholder="Document title"
             className="rounded-md border border-slate-300 px-3 py-2 text-base font-medium outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
           />
         </label>
@@ -83,6 +87,8 @@ export default function DocumentationForm({
           </span>
         </div>
 
+        <DocumentSharing {...sharing} />
+
         {state?.error ? (
           <p
             role="alert"
@@ -93,7 +99,7 @@ export default function DocumentationForm({
         ) : null}
       </div>
 
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="mt-5 flex flex-wrap justify-end gap-2 max-sm:[&>*]:min-h-11 max-sm:[&>*]:px-3">
         <Link
           href={cancelHref}
           className="inline-flex items-center justify-center rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"

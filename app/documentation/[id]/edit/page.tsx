@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import DocumentationForm from "@/components/documentation/DocumentationForm";
 import { updateDocumentation } from "@/app/documentation/actions";
-import { canManageDocumentation } from "@/lib/documentation";
+import { writableBy } from "@/lib/documentAccess";
+import { activeViewer, documentPeople } from "@/lib/documentUsers";
 
 type EditDocumentationPageProps = {
   params: Promise<{ id: string }>;
@@ -22,19 +23,19 @@ export default async function EditDocumentationPage({
 
   preloadShell(session);
 
-  const sessionUser = session.user as typeof session.user & {
-    id?: string;
-    role?: string;
-  };
-
+  const userId = await activeViewer(session.user.id);
+  if (!userId) redirect("/login");
   const { id } = await params;
   const doc = await prisma.documentation.findUnique({
-    where: { id },
+    where: { id, AND: writableBy(userId) },
     select: {
       id: true,
       title: true,
       content: true,
       createdById: true,
+      visibility: true,
+      updatedAt: true,
+      shares: { where: { user: { isActive: true } }, select: { userId: true, canWrite: true } },
     },
   });
 
@@ -42,27 +43,29 @@ export default async function EditDocumentationPage({
     notFound();
   }
 
-  if (!canManageDocumentation(sessionUser, doc)) {
-    redirect(`/documentation/${id}`);
-  }
+  const owner = doc.createdById === userId;
 
   return (
     <DashboardLayout>
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      <div className="docs-page mx-auto flex w-full max-w-5xl flex-col gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
         <header>
-          <BackLink href={`/documentation/${doc.id}`}>Back to Page</BackLink>
-          <h1 className="mt-3 text-2xl font-semibold tracking-normal text-slate-950">
+          <BackLink href={`/documentation/${doc.id}?workspace=1`}>Back to Page</BackLink>
+          <h1 className="mt-1 text-xl sm:mt-3 sm:text-2xl font-semibold tracking-normal text-slate-950">
             Edit Page
           </h1>
         </header>
 
         <DocumentationForm
+          people={owner ? await documentPeople(userId) : undefined}
+          initialVisibility={doc.visibility}
+          initialShares={owner ? doc.shares : undefined}
           action={updateDocumentation}
           submitLabel="Save Changes"
           pendingLabel="Saving..."
-          cancelHref={`/documentation/${doc.id}`}
+          cancelHref={`/documentation/${doc.id}?workspace=1`}
           page={{
             id: doc.id,
+            version: doc.updatedAt.toISOString(),
             title: doc.title,
             content: doc.content,
           }}

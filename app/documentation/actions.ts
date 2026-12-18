@@ -1,13 +1,13 @@
 "use server";
 
-import { revalidatePath, revalidateTag } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
-import { DOCS_INDEX_TAG } from "@/lib/documentationCache";
+import { parseSharing, writableBy } from "@/lib/documentAccess";
+import { accessibleImages, activeViewer } from "@/lib/documentUsers";
 import {
-  canManageDocumentation,
   hasDocumentationContent,
   sanitizeDocumentationHtml,
 } from "@/lib/documentation";
@@ -35,7 +35,7 @@ async function getSessionUser() {
       })
     | undefined;
 
-  if (!sessionUser?.id) {
+  if (!sessionUser?.id || !(await activeViewer(sessionUser.id))) {
     redirect("/login");
   }
 
@@ -65,6 +65,37 @@ function readPage(
   return { title, content };
 }
 
+async function sharingSettings(data: FormData, ownerId: string) {
+  const settings = parseSharing(data, ownerId);
+  if (!settings) return null;
+  const ids = settings.shares.map(s => s.userId);
+  if (ids.length) {
+    const users = await prisma.user.findMany({
+      where: { id: { in: ids }, isActive: true }, select: { id: true },
+    });
+    const active = new Set(users.map(u => u.id));
+    if (ids.some(id => !active.has(id))) return null;
+  }
+  return settings;
+}
+
+// Only link uploads the author can already open. A copied URL alone grants nothing.
+async function pageImages(content: string, userId: string) {
+  const ids = [...new Set(Array.from(
+    content.matchAll(/<img\b[^>]*?\ssrc="\/api\/documentation\/images\/([a-z0-9]+)"/gi),
+    match => match[1]
+  ))];
+  if (!ids.length) return [];
+  const images = await prisma.documentationImage.findMany({
+    where: { id: { in: ids }, ...accessibleImages(userId) },
+    select: { id: true },
+  });
+  return images.length === ids.length ? images : null;
+}
+
+const sharingError = { error: "Check visibility and select active people for private access." };
+const imageError = { error: "An embedded image is unavailable. Remove it or upload it again." };
+
 export async function createDocumentation(
   _previous: DocumentationFormState,
   formData: FormData
@@ -76,6 +107,10 @@ export async function createDocumentation(
     return { error: page.error };
   }
 
+  const settings = await sharingSettings(formData, sessionUser.id);
+  if (!settings) return sharingError;
+  const images = await pageImages(page.content, sessionUser.id);
+  if (!images) return imageError;
   let id: string;
 
   try {
@@ -84,6 +119,9 @@ export async function createDocumentation(
         title: page.title,
         content: page.content,
         createdById: sessionUser.id,
+        visibility: settings.visibility,
+        shares: { create: settings.shares },
+        images: { connect: images },
       },
       select: { id: true },
     });
@@ -100,10 +138,8 @@ export async function createDocumentation(
     return { error: "Could not save the page. Please try again." };
   }
 
-  // The side index lists titles (lib/documentationCache.ts).
-  revalidateTag(DOCS_INDEX_TAG);
   revalidatePath("/documentation");
-  redirect(`/documentation/${id}`);
+  redirect(`/documentation/${id}?workspace=1`);
 }
 
 export async function updateDocumentation(
@@ -119,24 +155,31 @@ export async function updateDocumentation(
   }
 
   const existing = await prisma.documentation.findUnique({
-    where: { id },
-    select: { createdById: true },
+    where: { id, AND: writableBy(sessionUser.id) },
+    select: { createdById: true, updatedAt: true },
   });
+  if (!existing) return { error: "You do not have write access to this document." };
 
-  if (!existing) {
-    return { error: "This page no longer exists." };
+  if (existing.updatedAt.toISOString() !== getValue(formData, "version")) {
+    return { error: "This document changed since you opened it. Copy your edits and reload before saving." };
   }
-
-  if (!canManageDocumentation(sessionUser, existing)) {
-    return { error: "Only the page's author or an admin can edit it." };
-  }
+  const owner = existing.createdById === sessionUser.id;
+  const settings = owner ? await sharingSettings(formData, sessionUser.id) : null;
+  if (owner && !settings) return sharingError;
+  const images = await pageImages(page.content, sessionUser.id);
+  if (!images) return imageError;
 
   try {
-    // Pages no longer take attachments; one saved before stays with its page.
     await prisma.documentation.update({
-      where: { id },
-      data: { title: page.title, content: page.content },
-      // Unused: without it the whole page text was read straight back.
+      where: { id, updatedAt: existing.updatedAt, AND: writableBy(sessionUser.id) },
+      data: {
+        ...page,
+        images: { set: images },
+        ...(settings && {
+          visibility: settings.visibility,
+          shares: { deleteMany: {}, create: settings.shares },
+        }),
+      },
       select: { id: true },
     });
 
@@ -151,32 +194,18 @@ export async function updateDocumentation(
     return { error: "Could not save the page. Please try again." };
   }
 
-  // The side index lists titles (lib/documentationCache.ts).
-  revalidateTag(DOCS_INDEX_TAG);
   revalidatePath("/documentation");
   revalidatePath(`/documentation/${id}`);
-  redirect(`/documentation/${id}`);
+  redirect(`/documentation/${id}?workspace=1`);
 }
 
 export async function deleteDocumentation(id: string) {
   const sessionUser = await getSessionUser();
 
-  const existing = await prisma.documentation.findUnique({
-    where: { id },
-    select: { title: true, createdById: true },
+  const existing = await prisma.documentation.delete({
+    where: { id, createdById: sessionUser.id },
+    select: { title: true },
   });
-
-  if (!existing) {
-    throw new Error("Documentation page not found.");
-  }
-
-  if (!canManageDocumentation(sessionUser, existing)) {
-    throw new Error("Only the page's author or an admin can delete it.");
-  }
-
-  // Its images stay: the same upload can have been pasted into another page.
-  // Its attachment belongs to it alone and goes with it.
-  await prisma.documentation.delete({ where: { id } });
 
   await logActivity({
     userId: sessionUser.id,
@@ -186,8 +215,6 @@ export async function deleteDocumentation(id: string) {
     description: `Deleted documentation ${existing.title}`,
   });
 
-  // The side index lists titles (lib/documentationCache.ts).
-  revalidateTag(DOCS_INDEX_TAG);
   revalidatePath("/documentation");
   redirect("/documentation");
 }

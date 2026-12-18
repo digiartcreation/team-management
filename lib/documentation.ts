@@ -1,19 +1,5 @@
 import sanitizeHtml from "sanitize-html";
 
-/**
- * Who may change a documentation page: whoever wrote it, and admins. Everyone
- * signed in can read every page and start new ones.
- */
-export function canManageDocumentation(
-  user: { id?: string; role?: string },
-  page: { createdById: string | null }
-) {
-  return (
-    user.role === "admin" ||
-    (Boolean(user.id) && page.createdById === user.id)
-  );
-}
-
 const lengthPattern = /^\d+(\.\d+)?(px|%)$/;
 
 /**

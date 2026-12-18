@@ -3,12 +3,14 @@ import BackLink from "@/components/ui/BackLink";
 import { notFound, redirect } from "next/navigation";
 import { getShellSession, preloadShell } from "@/lib/shell";
 import { prisma } from "@/lib/prisma";
+import { getPage } from "@/lib/pagination";
 import DashboardLayout from "@/components/layout/DashboardLayout";
+import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
-import { canManageDocumentation } from "@/lib/documentation";
-import { getDocumentationIndex, sanitizeDocumentationHtmlCached } from "@/lib/documentationCache";
-import { formatFileSize, isImageType } from "@/lib/uploads";
-import "ckeditor5/ckeditor5-content.css";
+import { readableBy, documentRole, visibilityLabels } from "@/lib/documentAccess";
+import { activeViewer, visibleAssignments } from "@/lib/documentUsers";
+import DocumentAssignments from "@/components/documentation/DocumentAssignments";
+import DocumentBody, { documentBodySelect } from "@/components/documentation/DocumentBody";
 
 const dateFormatter = new Intl.DateTimeFormat("en", {
   year: "numeric",
@@ -20,61 +22,60 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 const INDEX_LIMIT = 200;
 
 type DocumentationViewPageProps = {
+  searchParams: Promise<{ workspace?: string; q?: string; tab?: string; page?: string }>;
   params: Promise<{ id: string }>;
 };
 
 export default async function DocumentationViewPage({
   params,
+  searchParams,
 }: DocumentationViewPageProps) {
-  const session = await getShellSession();
-
-  if (!session?.user) {
-    redirect("/login");
+  const { id } = await params;
+  const query = await searchParams;
+  // Older copied links used the unqualified document URL, even for public pages.
+  if (query.workspace !== "1") {
+    const published = await prisma.documentation.findUnique({
+      where: { id, visibility: "PUBLIC" },
+      select: { id: true },
+    });
+    if (published) redirect(`/share/docs/${published.id}`);
   }
 
+  const session = await getShellSession();
+  const userId = await activeViewer(session?.user?.id);
+  if (!session?.user || !userId) redirect("/login");
   preloadShell(session);
-
-  const sessionUser = session.user as typeof session.user & {
-    id?: string;
-    role?: string;
-  };
-
-  const { id } = await params;
 
   const [doc, index] = await Promise.all([
     prisma.documentation.findUnique({
-      where: { id },
+      where: { id, AND: readableBy(userId) },
       select: {
-        id: true,
-        title: true,
-        content: true,
+        ...documentBodySelect,
         createdById: true,
+        visibility: true,
+        shares: visibleAssignments(userId),
         createdAt: true,
-        updatedAt: true,
         createdBy: { select: { name: true } },
-        attachment: {
-          select: { fileName: true, mimeType: true, size: true },
-        },
       },
     }),
-    // Cached; cleared when a page is added, renamed or removed.
-    getDocumentationIndex(INDEX_LIMIT),
+    prisma.documentation.findMany({
+      where: readableBy(userId), orderBy: { title: "asc" }, take: INDEX_LIMIT,
+      select: { id: true, title: true },
+    }),
   ]);
 
-  if (!doc) {
-    notFound();
-  }
-
-  const canManage = canManageDocumentation(sessionUser, doc);
-  // Cleaned on save as well; again here so a row written any other way still
-  // cannot put script in front of the reader.
-  const html = sanitizeDocumentationHtmlCached(doc.id, doc.updatedAt, doc.content);
+  if (!doc) notFound();
+  const role = documentRole(userId, doc);
+  const search = typeof query.q === "string" ? query.q.trim() : "";
+  const backHref = search
+    ? `/documentation?tab=${query.tab === "shared" ? "shared" : "mine"}&q=${encodeURIComponent(search)}&page=${getPage(query.page)}`
+    : doc.shares.length ? "/documentation?tab=shared" : "/documentation";
 
   return (
     <DashboardLayout>
-      <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <BackLink href="/documentation">
-          Back to Docs
+      <div className="docs-page mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+        <BackLink href={backHref}>
+          {search ? "Back to search results" : "Back to Docs"}
         </BackLink>
 
         <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
@@ -91,7 +92,7 @@ export default async function DocumentationViewPage({
                   {/* No prefetch: the index can list hundreds of documents,
                       each one a server request when prefetched in view. */}
                   <Link
-                    href={`/documentation/${entry.id}`}
+                    href={`/documentation/${entry.id}?workspace=1`}
                     prefetch={false}
                     aria-current={entry.id === doc.id ? "page" : undefined}
                     className={`block break-words rounded px-2 py-1.5 text-sm transition ${
@@ -107,75 +108,38 @@ export default async function DocumentationViewPage({
             </ul>
           </nav>
 
-          <article className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between">
+          <article className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+            <header className="flex flex-col gap-4">
               <div className="min-w-0">
+                <p className="mb-2 text-xs font-semibold text-purple-700">
+                  {visibilityLabels[doc.visibility]}
+                </p>
                 <h1 className="break-words text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
                   {doc.title}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  {doc.createdBy?.name ?? "Former employee"} · Created{" "}
+                  Created{" "}
                   {dateFormatter.format(doc.createdAt)}
                   {doc.updatedAt.getTime() !== doc.createdAt.getTime()
                     ? ` · Updated ${dateFormatter.format(doc.updatedAt)}`
                     : null}
                 </p>
               </div>
-              {canManage ? (
-                <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-                  <Link
-                    href={`/documentation/${doc.id}/edit`}
-                    className="inline-flex items-center justify-center rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-                  >
-                    Edit
-                  </Link>
-                  <DeleteDocumentationButton id={doc.id} />
-                </div>
-              ) : null}
+              <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap max-sm:[&>*:only-child]:col-span-2">
+                {doc.visibility !== "ONLY_ME" && <CopyDocumentLink id={doc.id} isPublic={doc.visibility === "PUBLIC"} />}
+                {role !== "Read" && <Link
+                  href={`/documentation/${doc.id}/edit`}
+                  className="inline-flex items-center justify-center rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+                >
+                  {role === "Owner" ? "Edit & share" : "Edit"}
+                </Link>}
+                {role === "Owner" && <DeleteDocumentationButton id={doc.id} />}
+              </div>
             </header>
 
-            <div
-              className="ck-content doc-content mt-6"
-              dangerouslySetInnerHTML={{ __html: html }}
-            />
+            <DocumentAssignments doc={doc} role={role} />
 
-            {doc.attachment ? (
-              <section className="mt-8 border-t border-slate-200 pt-5">
-                <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                  Attachment
-                </h2>
-                {isImageType(doc.attachment.mimeType) ? (
-                  <a
-                    href={`/api/documentation/${doc.id}/attachment`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 block w-fit max-w-full"
-                  >
-                    {/* Served from the database with the session cookie, so
-                        next/image's optimiser cannot fetch it. */}
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={`/api/documentation/${doc.id}/attachment`}
-                      alt={doc.attachment.fileName}
-                      className="max-h-[32rem] max-w-full rounded-md border border-slate-200"
-                    />
-                  </a>
-                ) : null}
-                <p className="mt-3 text-sm">
-                  <a
-                    href={`/api/documentation/${doc.id}/attachment`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="break-all font-medium text-[#770FC2] hover:underline"
-                  >
-                    {doc.attachment.fileName}
-                  </a>
-                  <span className="ml-2 text-xs text-slate-500">
-                    {formatFileSize(doc.attachment.size)}
-                  </span>
-                </p>
-              </section>
-            ) : null}
+            <DocumentBody doc={doc} />
           </article>
         </div>
       </div>
