@@ -49,7 +49,7 @@ export default async function EditDocumentationPage({
     <DashboardLayout>
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <header>
-          <BackLink href={`/documentation/${doc.id}`}>Back to Page</BackLink>
+          <BackLink href={`/documentation/${doc.id}?workspace=1`}>Back to Page</BackLink>
           <h1 className="mt-3 text-2xl font-semibold tracking-normal text-slate-950">
             Edit Page
           </h1>
@@ -62,7 +62,7 @@ export default async function EditDocumentationPage({
           action={updateDocumentation}
           submitLabel="Save Changes"
           pendingLabel="Saving..."
-          cancelHref={`/documentation/${doc.id}`}
+          cancelHref={`/documentation/${doc.id}?workspace=1`}
           page={{
             id: doc.id,
             version: doc.updatedAt.toISOString(),

@@ -11,7 +11,7 @@ export default auth((req) => {
 
   // The page and file handlers check visibility before returning any data.
   const publicDocRequest = (req.method === "GET" || req.method === "HEAD") &&
-    /^\/(?:documentation\/(?!new$)[a-z0-9]+|api\/documentation\/(?:images\/[a-z0-9]+|[a-z0-9]+\/attachment))$/.test(req.nextUrl.pathname);
+    /^\/(?:share\/docs\/[a-z0-9]+|documentation\/(?!new$)[a-z0-9]+|api\/documentation\/(?:images\/[a-z0-9]+|[a-z0-9]+\/attachment))$/.test(req.nextUrl.pathname);
 
   if (!isLoggedIn && !isLoginPage && !publicDocRequest) {
     return NextResponse.redirect(new URL("/login", req.nextUrl));

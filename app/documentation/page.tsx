@@ -168,7 +168,7 @@ export default async function DocumentationListPage({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <Link
-                      href={`/documentation/${doc.id}`}
+                      href={`/documentation/${doc.id}?workspace=1`}
                       className="min-w-0 break-words text-base font-semibold text-slate-950 hover:text-[#770FC2]"
                     >
                       {doc.title}
@@ -207,7 +207,7 @@ export default async function DocumentationListPage({
                   <DocumentAssignments doc={doc} role={role} />
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
                     <span>Updated {dateFormatter.format(doc.updatedAt)}</span>
-                    <Link href={`/documentation/${doc.id}`} className="font-medium text-purple-700 hover:underline">
+                    <Link href={`/documentation/${doc.id}?workspace=1`} className="font-medium text-purple-700 hover:underline">
                       Open document &rarr;
                     </Link>
                   </div>

@@ -139,7 +139,7 @@ export async function createDocumentation(
   }
 
   revalidatePath("/documentation");
-  redirect(`/documentation/${id}`);
+  redirect(`/documentation/${id}?workspace=1`);
 }
 
 export async function updateDocumentation(
@@ -196,7 +196,7 @@ export async function updateDocumentation(
 
   revalidatePath("/documentation");
   revalidatePath(`/documentation/${id}`);
-  redirect(`/documentation/${id}`);
+  redirect(`/documentation/${id}?workspace=1`);
 }
 
 export async function deleteDocumentation(id: string) {
