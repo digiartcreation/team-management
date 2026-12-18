@@ -69,7 +69,7 @@ export default async function DocumentationViewPage({
     <DashboardLayout>
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <BackLink href={role === "Owner" ? "/documentation" :
-          doc.shares.length ? "/documentation?tab=shared" : "/documentation?tab=team"}>
+          doc.shares.length ? "/documentation?tab=shared" : "/documentation?tab=shared&scope=all"}>
           Back to Docs
         </BackLink>
 
@@ -113,7 +113,7 @@ export default async function DocumentationViewPage({
                   {doc.title}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  Owner &middot; {doc.createdBy?.name ?? "Former employee"}{role === "Owner" && " (you)"} &middot; Created{" "}
+                  Created{" "}
                   {dateFormatter.format(doc.createdAt)}
                   {doc.updatedAt.getTime() !== doc.createdAt.getTime()
                     ? ` · Updated ${dateFormatter.format(doc.updatedAt)}`

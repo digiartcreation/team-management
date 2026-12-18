@@ -1,72 +1,82 @@
 import Link from "next/link";
 import type { DocumentVisibility } from "@prisma/client";
 import type { Share } from "@/lib/documentAccess";
+import PermissionBadge from "./PermissionBadge";
 
 type Assignment = Share & { user: { name: string } };
 
 type Props = {
-  doc: { id: string; visibility: DocumentVisibility; shares: Assignment[] };
+  doc: {
+    id: string;
+    visibility: DocumentVisibility;
+    createdBy: { name: string } | null;
+    shares: Assignment[];
+  };
   role: "Owner" | "Read" | "Write";
 };
 
-function Person({ share }: { share: Assignment }) {
-  const name = share.user.name.trim() || "Unnamed user";
-  return (
-    <li className="flex items-center gap-2 py-1.5">
-      <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-xs font-semibold uppercase text-slate-600">
-        {name.slice(0, 1)}
-      </span>
-      <span className="min-w-0 flex-1 break-words text-sm text-slate-800">{name}</span>
-      <span className={`rounded-md px-2 py-1 text-xs font-medium ${share.canWrite
-        ? "bg-emerald-50 text-emerald-800" : "bg-blue-50 text-blue-800"}`}>
-        {share.canWrite ? "Write" : "Read"}
-      </span>
-    </li>
-  );
-}
+const audience = {
+  ONLY_ME: "Only you can open and edit this document.",
+  PRIVATE: "Only the owner and assigned people can open this document.",
+  INTERNAL: "Everyone signed in can read this document.",
+  PUBLIC: "Anyone with the link can read without signing in.",
+};
 
 export default function DocumentAssignments({ doc, role }: Props) {
   const owner = role === "Owner";
   const shares = doc.visibility === "ONLY_ME" ? [] : doc.shares;
-  const audience = {
-    ONLY_ME: "Only you can open and edit this document.",
-    PRIVATE: owner ? "Only you and assigned people have access." : "Shared privately with you.",
-    INTERNAL: "Everyone signed in can read.",
-    PUBLIC: "Anyone with the link can read without signing in.",
-  };
-  const limit = 3;
+  const assigned = shares.length > 0;
+  const writers = shares.filter(share => share.canWrite).length;
+  const ownerName = doc.createdBy?.name ?? "Former employee";
+
   return (
-    <section aria-label="Document access" className="mt-4 border-t border-slate-100 pt-3">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-        <h2 className="font-semibold text-slate-800">
-          {owner ? `Assigned people (${shares.length})` : shares.length ? "Assigned to you" : "Your access"}
-        </h2>
-        {owner ? (
+    <section aria-label="Document access" className="mt-5 rounded-lg border border-slate-200 p-4 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold text-slate-900">Document access</h2>
+        {owner && (
           <Link href={`/documentation/${doc.id}/edit#sharing`}
             className="font-medium text-purple-700 hover:underline">
             Manage access
           </Link>
-        ) : (
-          <span className="font-medium text-purple-800">
-            {role === "Write" ? "Read and write" : "Read only"}
-          </span>
         )}
       </div>
-      <p className="mt-1 text-xs leading-5 text-slate-500">{audience[doc.visibility]}</p>
-      {owner && shares.length > 0 && (
-        <ul className="mt-2 divide-y divide-slate-100">
-          {shares.slice(0, limit).map(s => <Person key={s.userId} share={s} />)}
-        </ul>
-      )}
-      {owner && shares.length > limit && (
-        <details className="mt-1">
-          <summary className="cursor-pointer py-1 text-xs font-medium text-purple-700">
-            {shares.length - limit} more assigned
-          </summary>
-          <ul className="divide-y divide-slate-100">
-            {shares.slice(limit).map(s => <Person key={s.userId} share={s} />)}
-          </ul>
-        </details>
+      <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+        <div>
+          <dt className="text-xs text-slate-500">{assigned ? "Assigned by" : "Document owner"}</dt>
+          <dd className="mt-1 break-words font-medium text-slate-800">
+            {ownerName}{owner && " (you)"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-xs text-slate-500">Your permission</dt>
+          <dd className="mt-1"><PermissionBadge role={role} /></dd>
+        </div>
+      </dl>
+      <p className="mt-3 text-xs leading-5 text-slate-600">
+        {audience[doc.visibility]}{" "}
+        {role === "Write" && "You can edit the title and content. Only the owner can manage access or delete the document."}
+      </p>
+      {owner && doc.visibility !== "ONLY_ME" && (
+        <div className="mt-3 border-t border-slate-200 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-medium text-slate-800">Assigned people ({shares.length})</h3>
+            {assigned && <span className="text-xs text-slate-500">
+              {shares.length - writers} read only &middot; {writers} read and write
+            </span>}
+          </div>
+          {assigned ? (
+            <ul className="mt-2 max-h-52 divide-y divide-slate-100 overflow-y-auto">
+              {shares.map(share => (
+                <li key={share.userId} className="flex items-center justify-between gap-2 py-2">
+                  <span className="min-w-0 break-words text-slate-800">{share.user.name}</span>
+                  <PermissionBadge role={share.canWrite ? "Write" : "Read"} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-xs text-slate-500">No one has been assigned directly.</p>
+          )}
+        </div>
       )}
     </section>
   );

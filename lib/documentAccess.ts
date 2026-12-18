@@ -25,15 +25,17 @@ export function readableBy(userId?: string): Prisma.DocumentationWhereInput {
   ] };
 }
 
-export function documentGroup(userId: string, tab: string): Prisma.DocumentationWhereInput {
+export function documentGroup(
+  userId: string,
+  tab: "mine" | "shared",
+  includeOrganization = false
+): Prisma.DocumentationWhereInput {
+  if (tab === "mine") return { createdById: userId };
   const others = { OR: [{ createdById: null }, { createdById: { not: userId } }] };
-  if (tab === "shared") return {
+  if (includeOrganization) return { AND: [others, readableBy(userId)] };
+  return {
     ...others, visibility: { not: "ONLY_ME" }, shares: { some: { userId } },
   };
-  if (tab === "team") return {
-    ...others, visibility: { in: ["INTERNAL", "PUBLIC"] }, shares: { none: { userId } },
-  };
-  return { createdById: userId };
 }
 
 export function documentRole(userId: string, doc: {

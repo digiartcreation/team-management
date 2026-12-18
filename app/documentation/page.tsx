@@ -10,8 +10,8 @@ import DeleteMenuAction from "@/components/ui/DeleteMenuAction";
 import { getPage, getPagination, PAGE_SIZE } from "@/lib/pagination";
 import { documentationText } from "@/lib/documentation";
 import { documentGroup, documentRole, visibilityLabels } from "@/lib/documentAccess";
-import { activeViewer, visibleAssignments } from "@/lib/documentUsers";
-import DocumentAssignments from "@/components/documentation/DocumentAssignments";
+import { activeViewer } from "@/lib/documentUsers";
+import PermissionBadge from "@/components/documentation/PermissionBadge";
 import { deleteDocumentation } from "@/app/documentation/actions";
 
 const dateFormatter = new Intl.DateTimeFormat("en", {
@@ -24,7 +24,7 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 const PREVIEW_LENGTH = 220;
 
 type DocumentationPageProps = {
-  searchParams: Promise<{ tab?: string; q?: string; page?: string }>;
+  searchParams: Promise<{ tab?: string; scope?: string; q?: string; page?: string }>;
 };
 
 export default async function DocumentationListPage({
@@ -44,15 +44,15 @@ export default async function DocumentationListPage({
   const tabs = {
     mine: ["My documents", "Documents you create will appear here."],
     shared: ["Shared with me", "Documents assigned to you for reading or writing will appear here."],
-    team: ["Team", "Other internal and public documents will appear here."],
   };
-  const tab = params.tab === "shared" || params.tab === "team" ? params.tab : "mine";
+  const tab = params.tab === "shared" || params.tab === "team" ? "shared" : "mine";
+  const includeOrganization = tab === "shared" && (params.scope === "all" || params.tab === "team");
   const page = getPage(params.page);
   const q = params.q?.trim();
 
   const where: Prisma.DocumentationWhereInput = {
     AND: [
-      documentGroup(userId, tab),
+      documentGroup(userId, tab, includeOrganization),
       q ? { OR: [
         { title: { contains: q } },
         { content: { contains: q } },
@@ -73,7 +73,10 @@ export default async function DocumentationListPage({
         content: true,
         createdById: true,
         visibility: true,
-        shares: visibleAssignments(userId),
+        shares: { where: { userId }, select: { userId: true, canWrite: true } },
+        _count: tab === "mine" ? {
+          select: { shares: { where: { user: { isActive: true } } } },
+        } : false,
         updatedAt: true,
         createdBy: { select: { name: true } },
       },
@@ -115,12 +118,23 @@ export default async function DocumentationListPage({
         <form className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row">
             <input type="hidden" name="tab" value={tab} />
+            {tab === "shared" && (
+              <select
+                name="scope"
+                aria-label="Shared document filter"
+                defaultValue={includeOrganization ? "all" : "assigned"}
+                className="rounded-md border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="assigned">Assigned to me</option>
+                <option value="all">Include internal and public docs</option>
+              </select>
+            )}
             <input
               aria-label="Search documents"
               name="q"
               defaultValue={params.q ?? ""}
               placeholder={tab === "mine" ? "Search documents or assigned people" : "Search documents or owners"}
-              className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
+              className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
               type="submit"
@@ -148,11 +162,11 @@ export default async function DocumentationListPage({
             <p className="mt-1 text-sm text-slate-500">
               {q
                 ? "Try other words, or reset the search."
-                : tabs[tab][1]}
+                : includeOrganization ? "No shared, internal or public documents are available." : tabs[tab][1]}
             </p>
           </section>
         ) : (
-          <section className="grid items-start gap-4 md:grid-cols-2">
+          <section className="grid gap-4 md:grid-cols-2">
             {pages.map((doc) => {
               const role = documentRole(userId, doc);
               const text = documentationText(doc.content);
@@ -164,7 +178,7 @@ export default async function DocumentationListPage({
               return (
                 <article
                   key={doc.id}
-                  className="flex flex-col rounded-lg border border-slate-200 bg-white p-5 shadow-sm transition hover:border-[#A05DD0]/60"
+                  className="flex min-w-0 flex-col rounded-lg border border-slate-200 bg-white p-5 shadow-sm transition hover:border-[#A05DD0]/60"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <Link
@@ -191,12 +205,13 @@ export default async function DocumentationListPage({
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium">
                     <span className="rounded-full bg-purple-50 px-2 py-1 text-purple-800">{visibilityLabels[doc.visibility]}</span>
-                    <span className="min-w-0 break-words text-slate-600">
-                      Owner &middot; {doc.createdBy?.name ?? "Former employee"}{role === "Owner" && " (you)"}
-                    </span>
+                    <PermissionBadge role={role} />
+                    {role === "Owner" && doc.visibility !== "ONLY_ME" && (
+                      <span className="text-slate-500">{doc._count.shares} assigned</span>
+                    )}
                   </div>
                   {preview ? (
-                    <p className="mt-2 line-clamp-3 break-words text-sm text-slate-600">
+                    <p className="mt-3 line-clamp-2 break-words text-sm text-slate-600">
                       {preview}
                     </p>
                   ) : (
@@ -204,7 +219,12 @@ export default async function DocumentationListPage({
                       Images only
                     </p>
                   )}
-                  <DocumentAssignments doc={doc} role={role} />
+                  <p className="mt-auto break-words pt-3 text-xs text-slate-500">
+                    {tab === "shared" && doc.shares.length > 0 ? "Assigned by " : "Created by "}
+                    <span className="font-medium text-slate-800">
+                      {role === "Owner" ? "you" : doc.createdBy?.name ?? "Former employee"}
+                    </span>
+                  </p>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
                     <span>Updated {dateFormatter.format(doc.updatedAt)}</span>
                     <Link href={`/documentation/${doc.id}?workspace=1`} className="font-medium text-purple-700 hover:underline">
@@ -222,7 +242,7 @@ export default async function DocumentationListPage({
           total={totalPages}
           pageSize={PAGE_SIZE}
           basePath="/documentation"
-          searchParams={params}
+          searchParams={{ tab, q, scope: includeOrganization ? "all" : undefined }}
         />
       </div>
     </DashboardLayout>
