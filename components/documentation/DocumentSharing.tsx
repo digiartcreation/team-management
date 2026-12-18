@@ -67,6 +67,7 @@ export default function DocumentSharing({
       {visibility !== "ONLY_ME" && (
         isPrivate || shares.length > 0 || showPicker ? (
           <PeoplePicker
+            allowSelectAll
             people={people}
             selectedIds={shares.map(s => s.userId)}
             onSelectionChange={ids => setShares(ids.map(userId => ({

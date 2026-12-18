@@ -12,6 +12,7 @@ type PeoplePickerProps = {
   onSelectionChange?: (ids: string[]) => void;
   selectionControl?: (id: string, name: string) => ReactNode;
   requiredMessage?: string;
+  allowSelectAll?: boolean;
   legend: string;
   legendClassName?: string;
   hint?: string;
@@ -35,6 +36,7 @@ export default function PeoplePicker({
   onSelectionChange,
   selectionControl,
   requiredMessage,
+  allowSelectAll = false,
 }: PeoplePickerProps) {
   const [localIds, setLocalIds] = useState(selectedIds);
   const selected = new Set(onSelectionChange ? selectedIds : localIds);
@@ -46,11 +48,16 @@ export default function PeoplePicker({
         person.email?.toLowerCase().includes(needle))
     : people;
   const chosen = people.filter((person) => selected.has(person.id));
+  const selectedCount = allowSelectAll
+    ? visible.filter(person => selected.has(person.id)).length
+    : 0;
 
-  function toggle(id: string, on: boolean) {
+  function toggle(ids: string[], on: boolean) {
     const next = new Set(selected);
-    if (on) next.add(id);
-    else next.delete(id);
+    for (const id of ids) {
+      if (on) next.add(id);
+      else next.delete(id);
+    }
     (onSelectionChange ?? setLocalIds)([...next]);
   }
 
@@ -60,7 +67,7 @@ export default function PeoplePicker({
       {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
 
       {chosen.length > 0 ? (
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`flex flex-wrap gap-1.5 ${allowSelectAll ? "max-h-40 overflow-y-auto" : ""}`}>
           {chosen.map((person) => (
             <span
               key={person.id}
@@ -70,7 +77,7 @@ export default function PeoplePicker({
               {selectionControl?.(person.id, person.name)}
               <button
                 type="button"
-                onClick={() => toggle(person.id, false)}
+                onClick={() => toggle([person.id], false)}
                 className="inline-flex items-center gap-1"
                 aria-label={`Remove ${person.name} from ${groupLabel}`}
               >
@@ -94,6 +101,23 @@ export default function PeoplePicker({
           aria-label={`Search employees to add as ${groupLabel}`}
           className="w-full rounded-t-md border-0 border-b border-slate-200 px-3 py-2 text-sm outline-none"
         />
+        {allowSelectAll && visible.length > 0 && (
+          <label className="flex cursor-pointer items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
+            <input
+              type="checkbox"
+              checked={selectedCount === visible.length}
+              ref={input => {
+                if (input) input.indeterminate = selectedCount > 0 && selectedCount < visible.length;
+              }}
+              onChange={event => toggle(visible.map(person => person.id), event.target.checked)}
+              className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#770FC2]"
+            />
+            {needle ? "Select all matches" : "Select all"}
+            <span className="ml-auto text-xs text-slate-500">
+              {selectedCount} of {visible.length} selected
+            </span>
+          </label>
+        )}
         <div className="grid max-h-48 gap-0.5 overflow-y-auto p-1 sm:grid-cols-2">
           {visible.length === 0 ? (
             <p className="px-2 py-3 text-xs text-slate-400 sm:col-span-2">
@@ -108,7 +132,7 @@ export default function PeoplePicker({
                 <input
                   type="checkbox"
                   checked={selected.has(person.id)}
-                  onChange={(event) => toggle(person.id, event.target.checked)}
+                  onChange={(event) => toggle([person.id], event.target.checked)}
                   className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#770FC2]"
                 />
                 <span className="truncate" title={person.email}>{person.name}</span>
