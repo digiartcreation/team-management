@@ -8,7 +8,8 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
 import { readableBy, documentRole, visibilityLabels } from "@/lib/documentAccess";
-import { activeViewer } from "@/lib/documentUsers";
+import { activeViewer, visibleAssignments } from "@/lib/documentUsers";
+import DocumentAssignments from "@/components/documentation/DocumentAssignments";
 import { sanitizeDocumentationHtmlCached } from "@/lib/documentationCache";
 import { formatFileSize, isImageType } from "@/lib/uploads";
 import "ckeditor5/ckeditor5-content.css";
@@ -45,7 +46,7 @@ export default async function DocumentationViewPage({
         content: true,
         createdById: true,
         visibility: true,
-        shares: userId ? { where: { userId }, select: { userId: true, canWrite: true } } : false,
+        shares: visibleAssignments(userId),
         createdAt: true,
         updatedAt: true,
         createdBy: { select: { name: true } },
@@ -74,7 +75,8 @@ export default async function DocumentationViewPage({
   return (
     <Layout>
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        {userId && <BackLink href="/documentation">
+        {userId && <BackLink href={role === "Owner" ? "/documentation" :
+          doc.shares.length ? "/documentation?tab=shared" : "/documentation?tab=team"}>
           Back to Docs
         </BackLink>}
 
@@ -109,16 +111,16 @@ export default async function DocumentationViewPage({
           </nav>}
 
           <article className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-            <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between">
+            <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <p className="mb-2 text-xs font-semibold text-purple-700">
-                  {visibilityLabels[doc.visibility]} &middot; {role}
+                  {visibilityLabels[doc.visibility]}
                 </p>
                 <h1 className="break-words text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
                   {doc.title}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  {userId && <>{doc.createdBy?.name ?? "Former employee"} &middot; </>}Created{" "}
+                  {userId && <>Owner &middot; {doc.createdBy?.name ?? "Former employee"}{role === "Owner" && " (you)"} &middot; </>}Created{" "}
                   {dateFormatter.format(doc.createdAt)}
                   {doc.updatedAt.getTime() !== doc.createdAt.getTime()
                     ? ` · Updated ${dateFormatter.format(doc.updatedAt)}`
@@ -138,6 +140,8 @@ export default async function DocumentationViewPage({
                 </div>
               ) : null}
             </header>
+
+            {userId && <DocumentAssignments doc={doc} role={role} />}
 
             <div
               className="ck-content doc-content mt-6"

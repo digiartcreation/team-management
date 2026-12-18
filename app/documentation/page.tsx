@@ -10,7 +10,8 @@ import DeleteMenuAction from "@/components/ui/DeleteMenuAction";
 import { getPage, getPagination, PAGE_SIZE } from "@/lib/pagination";
 import { documentationText } from "@/lib/documentation";
 import { documentGroup, documentRole, visibilityLabels } from "@/lib/documentAccess";
-import { activeViewer } from "@/lib/documentUsers";
+import { activeViewer, visibleAssignments } from "@/lib/documentUsers";
+import DocumentAssignments from "@/components/documentation/DocumentAssignments";
 import { deleteDocumentation } from "@/app/documentation/actions";
 
 const dateFormatter = new Intl.DateTimeFormat("en", {
@@ -52,7 +53,12 @@ export default async function DocumentationListPage({
   const where: Prisma.DocumentationWhereInput = {
     AND: [
       documentGroup(userId, tab),
-      q ? { OR: [{ title: { contains: q } }, { content: { contains: q } }] } : {},
+      q ? { OR: [
+        { title: { contains: q } },
+        { content: { contains: q } },
+        { createdBy: { name: { contains: q } } },
+        { createdById: userId, shares: { some: { user: { isActive: true, name: { contains: q } } } } },
+      ] } : {},
     ],
   };
 
@@ -67,7 +73,7 @@ export default async function DocumentationListPage({
         content: true,
         createdById: true,
         visibility: true,
-        shares: { where: { userId }, select: { userId: true, canWrite: true } },
+        shares: visibleAssignments(userId),
         updatedAt: true,
         createdBy: { select: { name: true } },
       },
@@ -113,7 +119,7 @@ export default async function DocumentationListPage({
               aria-label="Search documents"
               name="q"
               defaultValue={params.q ?? ""}
-              placeholder="Search headings and content"
+              placeholder={tab === "mine" ? "Search documents or assigned people" : "Search documents or owners"}
               className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm"
             />
             <button
@@ -146,7 +152,7 @@ export default async function DocumentationListPage({
             </p>
           </section>
         ) : (
-          <section className="grid gap-4 md:grid-cols-2">
+          <section className="grid items-start gap-4 md:grid-cols-2">
             {pages.map((doc) => {
               const role = documentRole(userId, doc);
               const text = documentationText(doc.content);
@@ -183,9 +189,11 @@ export default async function DocumentationListPage({
                       </ActionMenu>
                     ) : null}
                   </div>
-                  <div className="mt-2 flex items-center gap-2 text-xs font-medium">
+                  <div className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium">
                     <span className="rounded-full bg-purple-50 px-2 py-1 text-purple-800">{visibilityLabels[doc.visibility]}</span>
-                    <span className="text-slate-600">{role}</span>
+                    <span className="min-w-0 break-words text-slate-600">
+                      Owner &middot; {doc.createdBy?.name ?? "Former employee"}{role === "Owner" && " (you)"}
+                    </span>
                   </div>
                   {preview ? (
                     <p className="mt-2 line-clamp-3 break-words text-sm text-slate-600">
@@ -196,10 +204,13 @@ export default async function DocumentationListPage({
                       Images only
                     </p>
                   )}
-                  <p className="mt-auto pt-4 text-xs text-slate-500">
-                    {doc.createdBy?.name ?? "Former employee"} · Updated{" "}
-                    {dateFormatter.format(doc.updatedAt)}
-                  </p>
+                  <DocumentAssignments doc={doc} role={role} />
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    <span>Updated {dateFormatter.format(doc.updatedAt)}</span>
+                    <Link href={`/documentation/${doc.id}`} className="font-medium text-purple-700 hover:underline">
+                      Open document &rarr;
+                    </Link>
+                  </div>
                 </article>
               );
             })}

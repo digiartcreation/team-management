@@ -34,7 +34,7 @@ export default function DocumentSharing({
     [p.name, p.email].some(value => value.toLowerCase().includes(query.trim().toLowerCase())));
 
   return (
-    <fieldset className="min-w-0 rounded-lg border border-slate-200 p-4 text-sm">
+    <fieldset id="sharing" className="min-w-0 scroll-mt-24 rounded-lg border border-slate-200 p-4 text-sm">
       <legend className="px-1 font-semibold text-slate-800">Who can access this document?</legend>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {Object.entries(visibilityLabels).map(([value, label]) => (
