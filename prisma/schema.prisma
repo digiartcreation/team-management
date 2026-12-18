@@ -46,6 +46,7 @@ model User {
   toolUsages           ToolUsage[]
   clientSops           ClientSop[]
   documentations       Documentation[]
+  documentationShares  DocumentationShare[]
   documentationImages  DocumentationImage[]
   documentationAttachments DocumentationAttachment[]
   calendarEvents       CalendarEvent[]
@@ -511,17 +512,35 @@ model AttendanceSession {
   @@index([checkOutTime])
 }
 
-/// A page in the Documentation menu: a heading and a body written in CKEditor.
-/// Every signed-in user can read every page; its author and admins can edit or
-/// delete it.
+enum DocumentVisibility {
+  ONLY_ME
+  INTERNAL
+  PRIVATE
+  PUBLIC
+}
+
+model DocumentationShare {
+  documentationId String
+  userId          String
+  canWrite        Boolean @default(false)
+  documentation   Documentation @relation(fields: [documentationId], references: [id], onDelete: Cascade)
+  user            User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([documentationId, userId])
+  @@index([userId])
+}
+
 model Documentation {
+  visibility  DocumentVisibility @default(ONLY_ME)
+  shares      DocumentationShare[]
+  images      DocumentationImage[]
   id          String   @id @default(cuid())
   title       String
   /// HTML from the editor, sanitised on save (lib/documentation.ts). Images in
   /// it point at /api/documentation/images/<id>, served from DocumentationImage.
   content     String   @db.LongText
   /// Null once the author's account is deleted: the page outlives them, and
-  /// from then on only admins can edit it.
+  /// explicit writers retain editing access.
   createdById String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -556,6 +575,7 @@ model DocumentationAttachment {
 /// An image uploaded from the documentation editor. Stored in the database, not
 /// on disk, because a redeploy on the host replaces the app's files.
 model DocumentationImage {
+  documents    Documentation[]
   id           String   @id @default(cuid())
   /// Read from the file's own bytes on upload (lib/uploads.ts).
   mimeType     String

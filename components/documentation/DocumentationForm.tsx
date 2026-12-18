@@ -1,5 +1,6 @@
 "use client";
 
+import DocumentSharing, { type SharingProps } from "./DocumentSharing";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useActionState, useState } from "react";
@@ -22,7 +23,7 @@ const RichTextEditor = dynamic(
   }
 );
 
-type DocumentationFormProps = {
+type DocumentationFormProps = SharingProps & {
   action: (
     previous: DocumentationFormState,
     formData: FormData
@@ -33,6 +34,7 @@ type DocumentationFormProps = {
   cancelHref: string;
   page?: {
     id: string;
+    version: string;
     title: string;
     content: string;
   };
@@ -44,6 +46,7 @@ export default function DocumentationForm({
   pendingLabel,
   cancelHref,
   page,
+  ...sharing
 }: DocumentationFormProps) {
   const [state, formAction] = useActionState(action, null);
   // Both held here rather than left to the inputs: React resets a form after
@@ -57,6 +60,7 @@ export default function DocumentationForm({
       className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
     >
       {page ? <input type="hidden" name="id" value={page.id} /> : null}
+      {page && <input type="hidden" name="version" value={page.version} />}
       <input type="hidden" name="content" value={content} />
 
       <div className="grid gap-5">
@@ -82,6 +86,8 @@ export default function DocumentationForm({
             WebP, up to {formatFileSize(MAX_IMAGE_BYTES)} each.
           </span>
         </div>
+
+        <DocumentSharing {...sharing} />
 
         {state?.error ? (
           <p

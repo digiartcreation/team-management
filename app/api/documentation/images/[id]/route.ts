@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { activeViewer, accessibleImages } from "@/lib/documentUsers";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { fileResponseHeaders } from "@/lib/uploads";
@@ -7,17 +8,14 @@ type ImageRouteContext = {
   params: Promise<{ id: string }>;
 };
 
-/** An image in a documentation page, for anyone signed in. */
 export async function GET(_request: Request, { params }: ImageRouteContext) {
   const session = await auth();
 
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  const userId = await activeViewer(session?.user?.id);
   const { id } = await params;
+  if (!/^[a-z0-9]+$/.test(id)) return new Response(null, { status: 404 });
   const image = await prisma.documentationImage.findUnique({
-    where: { id },
+    where: { id, ...accessibleImages(userId) },
     select: { mimeType: true, size: true, data: true },
   });
 
@@ -25,9 +23,7 @@ export async function GET(_request: Request, { params }: ImageRouteContext) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const headers = fileResponseHeaders(image.mimeType, image.size);
-  // An id always names the same bytes, so the browser may keep its copy.
-  headers.set("Cache-Control", "private, max-age=31536000, immutable");
-
-  return new Response(image.data, { headers });
+  return new Response(image.data, {
+    headers: fileResponseHeaders(image.mimeType, image.size),
+  });
 }

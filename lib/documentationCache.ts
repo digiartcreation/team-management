@@ -1,29 +1,4 @@
-import { unstable_cache } from "next/cache";
-import { prisma } from "@/lib/prisma";
 import { sanitizeDocumentationHtml } from "@/lib/documentation";
-
-/**
- * Server-only helpers that spare a document view work it repeats on every
- * open. (lib/documentation.ts is also used in the browser, so these live here.)
- */
-
-/** Cleared by the documentation actions whenever a page is added, renamed or removed. */
-export const DOCS_INDEX_TAG = "docs-index";
-
-/**
- * The side index on a document page: titles A to Z, the first `limit`. The
- * same for every document, so it is cached rather than read on each view.
- */
-export const getDocumentationIndex = unstable_cache(
-  (limit: number) =>
-    prisma.documentation.findMany({
-      orderBy: { title: "asc" },
-      take: limit,
-      select: { id: true, title: true },
-    }),
-  ["docs-index"],
-  { tags: [DOCS_INDEX_TAG], revalidate: 300 }
-);
 
 const cleaned = new Map<string, string>();
 const CLEANED_LIMIT = 50;

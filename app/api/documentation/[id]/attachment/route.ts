@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { activeViewer } from "@/lib/documentUsers";
+import { readableBy } from "@/lib/documentAccess";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { fileResponseHeaders } from "@/lib/uploads";
@@ -7,20 +9,13 @@ type AttachmentRouteContext = {
   params: Promise<{ id: string }>;
 };
 
-/**
- * A documentation page's attachment, for anyone signed in, as the page itself
- * is. The id is the page's.
- */
 export async function GET(_request: Request, { params }: AttachmentRouteContext) {
   const session = await auth();
 
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
-
+  const userId = await activeViewer(session?.user?.id);
   const { id } = await params;
   const attachment = await prisma.documentationAttachment.findUnique({
-    where: { documentationId: id },
+    where: { documentationId: id, documentation: readableBy(userId) },
     select: { fileName: true, mimeType: true, size: true, data: true },
   });
 

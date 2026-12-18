@@ -1,3 +1,4 @@
+import { activeViewer, documentPeople } from "@/lib/documentUsers";
 import BackLink from "@/components/ui/BackLink";
 import { redirect } from "next/navigation";
 import { getShellSession, preloadShell } from "@/lib/shell";
@@ -8,7 +9,8 @@ import { createDocumentation } from "@/app/documentation/actions";
 export default async function NewDocumentationPage() {
   const session = await getShellSession();
 
-  if (!session?.user) {
+  const userId = await activeViewer(session?.user?.id);
+  if (!session?.user || !userId) {
     redirect("/login");
   }
 
@@ -27,9 +29,10 @@ export default async function NewDocumentationPage() {
         </header>
 
         <DocumentationForm
+          people={await documentPeople(userId)}
           action={createDocumentation}
-          submitLabel="Publish Page"
-          pendingLabel="Publishing..."
+          submitLabel="Create document"
+          pendingLabel="Creating..."
           cancelHref="/documentation"
         />
       </div>

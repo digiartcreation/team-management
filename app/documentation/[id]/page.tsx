@@ -1,12 +1,15 @@
 import Link from "next/link";
 import BackLink from "@/components/ui/BackLink";
+import { Fragment } from "react";
 import { notFound, redirect } from "next/navigation";
 import { getShellSession, preloadShell } from "@/lib/shell";
 import { prisma } from "@/lib/prisma";
 import DashboardLayout from "@/components/layout/DashboardLayout";
+import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
-import { canManageDocumentation } from "@/lib/documentation";
-import { getDocumentationIndex, sanitizeDocumentationHtmlCached } from "@/lib/documentationCache";
+import { readableBy, documentRole, visibilityLabels } from "@/lib/documentAccess";
+import { activeViewer } from "@/lib/documentUsers";
+import { sanitizeDocumentationHtmlCached } from "@/lib/documentationCache";
 import { formatFileSize, isImageType } from "@/lib/uploads";
 import "ckeditor5/ckeditor5-content.css";
 
@@ -28,27 +31,21 @@ export default async function DocumentationViewPage({
 }: DocumentationViewPageProps) {
   const session = await getShellSession();
 
-  if (!session?.user) {
-    redirect("/login");
-  }
-
-  preloadShell(session);
-
-  const sessionUser = session.user as typeof session.user & {
-    id?: string;
-    role?: string;
-  };
+  const userId = await activeViewer(session?.user?.id);
+  if (session?.user && userId) preloadShell(session);
 
   const { id } = await params;
 
   const [doc, index] = await Promise.all([
     prisma.documentation.findUnique({
-      where: { id },
+      where: { id, AND: readableBy(userId) },
       select: {
         id: true,
         title: true,
         content: true,
         createdById: true,
+        visibility: true,
+        shares: userId ? { where: { userId }, select: { userId: true, canWrite: true } } : false,
         createdAt: true,
         updatedAt: true,
         createdBy: { select: { name: true } },
@@ -57,28 +54,32 @@ export default async function DocumentationViewPage({
         },
       },
     }),
-    // Cached; cleared when a page is added, renamed or removed.
-    getDocumentationIndex(INDEX_LIMIT),
+    userId ? prisma.documentation.findMany({
+      where: readableBy(userId), orderBy: { title: "asc" }, take: INDEX_LIMIT,
+      select: { id: true, title: true },
+    }) : [],
   ]);
 
   if (!doc) {
+    if (!userId) redirect("/login");
     notFound();
   }
 
-  const canManage = canManageDocumentation(sessionUser, doc);
+  const role = userId ? documentRole(userId, doc) : "Read";
+  const Layout = userId ? DashboardLayout : Fragment;
   // Cleaned on save as well; again here so a row written any other way still
   // cannot put script in front of the reader.
   const html = sanitizeDocumentationHtmlCached(doc.id, doc.updatedAt, doc.content);
 
   return (
-    <DashboardLayout>
+    <Layout>
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <BackLink href="/documentation">
+        {userId && <BackLink href="/documentation">
           Back to Docs
-        </BackLink>
+        </BackLink>}
 
-        <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <nav
+        <div className={userId ? "grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]" : "mx-auto max-w-4xl"}>
+          {userId && <nav
             aria-label="Docs pages"
             className="hidden self-start rounded-lg border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block"
           >
@@ -105,31 +106,35 @@ export default async function DocumentationViewPage({
                 </li>
               ))}
             </ul>
-          </nav>
+          </nav>}
 
           <article className="rounded-lg border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
             <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
+                <p className="mb-2 text-xs font-semibold text-purple-700">
+                  {visibilityLabels[doc.visibility]} &middot; {role}
+                </p>
                 <h1 className="break-words text-2xl font-semibold tracking-normal text-slate-950 sm:text-3xl">
                   {doc.title}
                 </h1>
                 <p className="mt-2 text-sm text-slate-500">
-                  {doc.createdBy?.name ?? "Former employee"} · Created{" "}
+                  {userId && <>{doc.createdBy?.name ?? "Former employee"} &middot; </>}Created{" "}
                   {dateFormatter.format(doc.createdAt)}
                   {doc.updatedAt.getTime() !== doc.createdAt.getTime()
                     ? ` · Updated ${dateFormatter.format(doc.updatedAt)}`
                     : null}
                 </p>
               </div>
-              {canManage ? (
+              {userId ? (
                 <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
-                  <Link
+                  {doc.visibility !== "ONLY_ME" && <CopyDocumentLink />}
+                  {role !== "Read" && <Link
                     href={`/documentation/${doc.id}/edit`}
                     className="inline-flex items-center justify-center rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
                   >
-                    Edit
-                  </Link>
-                  <DeleteDocumentationButton id={doc.id} />
+                    {role === "Owner" ? "Edit & share" : "Edit"}
+                  </Link>}
+                  {role === "Owner" && <DeleteDocumentationButton id={doc.id} />}
                 </div>
               ) : null}
             </header>
@@ -151,8 +156,6 @@ export default async function DocumentationViewPage({
                     rel="noreferrer"
                     className="mt-3 block w-fit max-w-full"
                   >
-                    {/* Served from the database with the session cookie, so
-                        next/image's optimiser cannot fetch it. */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={`/api/documentation/${doc.id}/attachment`}
@@ -179,6 +182,6 @@ export default async function DocumentationViewPage({
           </article>
         </div>
       </div>
-    </DashboardLayout>
+    </Layout>
   );
 }

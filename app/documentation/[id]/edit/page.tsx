@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import DocumentationForm from "@/components/documentation/DocumentationForm";
 import { updateDocumentation } from "@/app/documentation/actions";
-import { canManageDocumentation } from "@/lib/documentation";
+import { writableBy } from "@/lib/documentAccess";
+import { activeViewer, documentPeople } from "@/lib/documentUsers";
 
 type EditDocumentationPageProps = {
   params: Promise<{ id: string }>;
@@ -22,19 +23,19 @@ export default async function EditDocumentationPage({
 
   preloadShell(session);
 
-  const sessionUser = session.user as typeof session.user & {
-    id?: string;
-    role?: string;
-  };
-
+  const userId = await activeViewer(session.user.id);
+  if (!userId) redirect("/login");
   const { id } = await params;
   const doc = await prisma.documentation.findUnique({
-    where: { id },
+    where: { id, AND: writableBy(userId) },
     select: {
       id: true,
       title: true,
       content: true,
       createdById: true,
+      visibility: true,
+      updatedAt: true,
+      shares: { where: { user: { isActive: true } }, select: { userId: true, canWrite: true } },
     },
   });
 
@@ -42,9 +43,7 @@ export default async function EditDocumentationPage({
     notFound();
   }
 
-  if (!canManageDocumentation(sessionUser, doc)) {
-    redirect(`/documentation/${id}`);
-  }
+  const owner = doc.createdById === userId;
 
   return (
     <DashboardLayout>
@@ -57,12 +56,16 @@ export default async function EditDocumentationPage({
         </header>
 
         <DocumentationForm
+          people={owner ? await documentPeople(userId) : undefined}
+          initialVisibility={doc.visibility}
+          initialShares={owner ? doc.shares : undefined}
           action={updateDocumentation}
           submitLabel="Save Changes"
           pendingLabel="Saving..."
           cancelHref={`/documentation/${doc.id}`}
           page={{
             id: doc.id,
+            version: doc.updatedAt.toISOString(),
             title: doc.title,
             content: doc.content,
           }}

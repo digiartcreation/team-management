@@ -8,7 +8,9 @@ import PaginationControls from "@/components/layout/PaginationControls";
 import ActionMenu from "@/components/ui/ActionMenu";
 import DeleteMenuAction from "@/components/ui/DeleteMenuAction";
 import { getPage, getPagination, PAGE_SIZE } from "@/lib/pagination";
-import { canManageDocumentation, documentationText } from "@/lib/documentation";
+import { documentationText } from "@/lib/documentation";
+import { documentGroup, documentRole, visibilityLabels } from "@/lib/documentAccess";
+import { activeViewer } from "@/lib/documentUsers";
 import { deleteDocumentation } from "@/app/documentation/actions";
 
 const dateFormatter = new Intl.DateTimeFormat("en", {
@@ -21,7 +23,7 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 const PREVIEW_LENGTH = 220;
 
 type DocumentationPageProps = {
-  searchParams: Promise<{ q?: string; page?: string }>;
+  searchParams: Promise<{ tab?: string; q?: string; page?: string }>;
 };
 
 export default async function DocumentationListPage({
@@ -35,19 +37,24 @@ export default async function DocumentationListPage({
 
   preloadShell(session);
 
-  const sessionUser = session.user as typeof session.user & {
-    id?: string;
-    role?: string;
-  };
-
+  const userId = await activeViewer(session.user.id);
+  if (!userId) redirect("/login");
   const params = await searchParams;
+  const tabs = {
+    mine: ["My documents", "Documents you create will appear here."],
+    shared: ["Shared with me", "Documents assigned to you for reading or writing will appear here."],
+    team: ["Team", "Other internal and public documents will appear here."],
+  };
+  const tab = params.tab === "shared" || params.tab === "team" ? params.tab : "mine";
   const page = getPage(params.page);
   const q = params.q?.trim();
 
-  // Every page is open to everyone; the search runs over heading and body.
-  const where: Prisma.DocumentationWhereInput = q
-    ? { OR: [{ title: { contains: q } }, { content: { contains: q } }] }
-    : {};
+  const where: Prisma.DocumentationWhereInput = {
+    AND: [
+      documentGroup(userId, tab),
+      q ? { OR: [{ title: { contains: q } }, { content: { contains: q } }] } : {},
+    ],
+  };
 
   const [pages, totalPages] = await Promise.all([
     prisma.documentation.findMany({
@@ -59,6 +66,8 @@ export default async function DocumentationListPage({
         title: true,
         content: true,
         createdById: true,
+        visibility: true,
+        shares: { where: { userId }, select: { userId: true, canWrite: true } },
         updatedAt: true,
         createdBy: { select: { name: true } },
       },
@@ -86,9 +95,22 @@ export default async function DocumentationListPage({
           </Link>
         </header>
 
+        <nav aria-label="Document collections" className="flex flex-wrap gap-2 border-b border-slate-200">
+          {Object.entries(tabs).map(([key, [label]]) => (
+            <a key={key} href={`/documentation?tab=${key}&q=${encodeURIComponent(q ?? "")}`}
+              aria-current={key === tab ? "page" : undefined}
+              className={`border-b-2 px-3 py-3 text-sm font-medium transition ${key === tab
+                ? "border-purple-700 text-purple-800"
+                : "border-transparent text-slate-600 hover:text-purple-700"}`}>
+              {label}
+            </a>
+          ))}
+        </nav>
         <form className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
           <div className="flex flex-col gap-3 sm:flex-row">
+            <input type="hidden" name="tab" value={tab} />
             <input
+              aria-label="Search documents"
               name="q"
               defaultValue={params.q ?? ""}
               placeholder="Search headings and content"
@@ -103,9 +125,8 @@ export default async function DocumentationListPage({
             {/* A plain link, a full page load like the form: in production a
                 client-side hop that only changes the query string sometimes
                 never finishes, leaving the old filters on screen. */}
-            {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- see above */}
             <a
-              href="/documentation"
+              href={`/documentation?tab=${tab}`}
               className="inline-flex items-center justify-center rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
             >
               Reset
@@ -121,12 +142,13 @@ export default async function DocumentationListPage({
             <p className="mt-1 text-sm text-slate-500">
               {q
                 ? "Try other words, or reset the search."
-                : "Pages will appear here once someone writes the first one."}
+                : tabs[tab][1]}
             </p>
           </section>
         ) : (
           <section className="grid gap-4 md:grid-cols-2">
             {pages.map((doc) => {
+              const role = documentRole(userId, doc);
               const text = documentationText(doc.content);
               const preview =
                 text.length > PREVIEW_LENGTH
@@ -145,21 +167,25 @@ export default async function DocumentationListPage({
                     >
                       {doc.title}
                     </Link>
-                    {canManageDocumentation(sessionUser, doc) ? (
+                    {role !== "Read" ? (
                       <ActionMenu>
                         <Link
                           href={`/documentation/${doc.id}/edit`}
                           className="rounded px-3 py-2 text-sm text-[#1F2937] transition hover:bg-[#F3E8FF] hover:text-[#770FC2]"
                         >
-                          Edit
+                          {role === "Owner" ? "Edit & share" : "Edit"}
                         </Link>
-                        <DeleteMenuAction
+                        {role === "Owner" && <DeleteMenuAction
                           id={doc.id}
                           action={deleteDocumentation}
                           message="Are you sure you want to delete this page?"
-                        />
+                        />}
                       </ActionMenu>
                     ) : null}
+                  </div>
+                  <div className="mt-2 flex items-center gap-2 text-xs font-medium">
+                    <span className="rounded-full bg-purple-50 px-2 py-1 text-purple-800">{visibilityLabels[doc.visibility]}</span>
+                    <span className="text-slate-600">{role}</span>
                   </div>
                   {preview ? (
                     <p className="mt-2 line-clamp-3 break-words text-sm text-slate-600">
