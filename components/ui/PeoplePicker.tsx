@@ -13,6 +13,7 @@ type PeoplePickerProps = {
   selectionControl?: (id: string, name: string) => ReactNode;
   requiredMessage?: string;
   allowSelectAll?: boolean;
+  selectionLocked?: boolean;
   legend: string;
   legendClassName?: string;
   hint?: string;
@@ -37,6 +38,7 @@ export default function PeoplePicker({
   selectionControl,
   requiredMessage,
   allowSelectAll = false,
+  selectionLocked = false,
 }: PeoplePickerProps) {
   const [localIds, setLocalIds] = useState(selectedIds);
   const selected = new Set(onSelectionChange ? selectedIds : localIds);
@@ -66,7 +68,7 @@ export default function PeoplePicker({
       <legend className={legendClassName}>{legend}</legend>
       {hint ? <p className="text-xs text-slate-500">{hint}</p> : null}
 
-      {chosen.length > 0 ? (
+      {!selectionLocked && chosen.length > 0 ? (
         <div className={`flex flex-wrap gap-1.5 ${allowSelectAll ? "max-h-40 overflow-y-auto" : ""}`}>
           {chosen.map((person) => (
             <span
@@ -98,13 +100,14 @@ export default function PeoplePicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder={selectionControl ? "Search by name or email" : "Search employees"}
-          aria-label={`Search employees to add as ${groupLabel}`}
+          aria-label={selectionLocked ? `Search ${groupLabel}` : `Search employees to add as ${groupLabel}`}
           className="w-full rounded-t-md border-0 border-b border-slate-200 px-3 py-2 text-sm outline-none"
         />
         {allowSelectAll && visible.length > 0 && (
-          <label className="flex cursor-pointer items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
+          <label className="flex cursor-pointer has-disabled:cursor-default items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
             <input
               type="checkbox"
+              disabled={selectionLocked}
               checked={selectedCount === visible.length}
               ref={input => {
                 if (input) input.indeterminate = selectedCount > 0 && selectedCount < visible.length;
@@ -125,18 +128,22 @@ export default function PeoplePicker({
             </p>
           ) : (
             visible.map((person) => (
-              <label
+              <div
                 key={person.id}
-                className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
+                className="flex items-center rounded text-sm text-slate-700 hover:bg-slate-50"
               >
-                <input
-                  type="checkbox"
-                  checked={selected.has(person.id)}
-                  onChange={(event) => toggle([person.id], event.target.checked)}
-                  className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#770FC2]"
-                />
-                <span className="truncate" title={person.email}>{person.name}</span>
-              </label>
+                <label className="flex min-w-0 flex-1 cursor-pointer has-disabled:cursor-default items-center gap-2 px-2 py-1.5">
+                  <input
+                    type="checkbox"
+                    disabled={selectionLocked}
+                    checked={selected.has(person.id)}
+                    onChange={(event) => toggle([person.id], event.target.checked)}
+                    className="h-4 w-4 shrink-0 rounded border-slate-300 accent-[#770FC2]"
+                  />
+                  <span className="truncate" title={person.email}>{person.name}</span>
+                </label>
+                {selectionLocked && selected.has(person.id) && selectionControl?.(person.id, person.name)}
+              </div>
             ))
           )}
         </div>

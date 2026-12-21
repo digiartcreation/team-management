@@ -93,7 +93,7 @@ export default async function DocumentationListPage({
       text.length > PREVIEW_LENGTH
         ? `${text.slice(0, PREVIEW_LENGTH).trimEnd()}...`
         : text;
-    const assigned = role !== "Owner" && doc.shares.length > 0;
+    const assigned = role !== "Owner" && (doc.visibility === "INTERNAL" || doc.shares.length > 0);
     const person = role === "Owner" ? "you" : doc.createdBy?.name ?? "Former employee";
     const actions = role !== "Read" ? (
       <ActionMenu label={`Actions for ${doc.title}`}>
@@ -198,7 +198,7 @@ export default async function DocumentationListPage({
                     <>
                       {role === "Owner" ? doc.createdBy?.name ?? "You" : person} &middot;{" "}
                       {role === "Owner"
-                        ? doc.visibility === "ONLY_ME" ? "Owner" : `${doc._count.shares} assigned`
+                        ? doc.visibility === "ONLY_ME" ? "Owner" : doc.visibility === "INTERNAL" ? "Everyone" : `${doc._count.shares} assigned`
                         : role === "Write" ? "Read and write" : "Read only"}
                     </>
                   }
@@ -224,7 +224,7 @@ export default async function DocumentationListPage({
                     <MobileField label="Updated">{dateFormatter.format(doc.updatedAt)}</MobileField>
                   </div>
                   {role === "Owner" && doc.visibility !== "ONLY_ME" && (
-                    <MobileField label="Assigned people">{doc._count.shares}</MobileField>
+                    <MobileField label="Assigned people">{doc.visibility === "INTERNAL" ? "Everyone" : doc._count.shares}</MobileField>
                   )}
                   <MobileField label="Preview">
                     <span className="line-clamp-3">{preview || "Images only"}</span>
@@ -251,7 +251,7 @@ export default async function DocumentationListPage({
                     <span className="rounded-full bg-purple-50 px-2 py-1 text-purple-800">{visibilityLabels[doc.visibility]}</span>
                     <PermissionBadge role={role} />
                     {role === "Owner" && doc.visibility !== "ONLY_ME" && (
-                      <span className="text-slate-500">{doc._count.shares} assigned</span>
+                      <span className="text-slate-500">{doc.visibility === "INTERNAL" ? "Everyone" : `${doc._count.shares} assigned`}</span>
                     )}
                   </div>
                   {preview ? (
