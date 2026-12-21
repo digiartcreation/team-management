@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { logActivity } from "@/lib/activity";
-import { parseSharing, writableBy } from "@/lib/documentAccess";
+import { internalShares, parseSharing, writableBy } from "@/lib/documentAccess";
 import { accessibleImages, activeViewer } from "@/lib/documentUsers";
 import {
   hasDocumentationContent,
@@ -68,6 +68,12 @@ function readPage(
 async function sharingSettings(data: FormData, ownerId: string) {
   const settings = parseSharing(data, ownerId);
   if (!settings) return null;
+  if (settings.visibility === "INTERNAL") {
+    const people = await prisma.user.findMany({
+      where: { isActive: true, id: { not: ownerId } }, select: { id: true },
+    });
+    return { ...settings, shares: internalShares(people, settings.shares) };
+  }
   const ids = settings.shares.map(s => s.userId);
   if (ids.length) {
     const users = await prisma.user.findMany({

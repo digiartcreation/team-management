@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { DocumentVisibility } from "@prisma/client";
 import PeoplePicker from "@/components/ui/PeoplePicker";
-import { visibilityLabels, type Share } from "@/lib/documentAccess";
+import { internalShares, visibilityLabels, type Share } from "@/lib/documentAccess";
 
 export type SharingProps = {
   people?: { id: string; name: string; email: string }[];
@@ -22,7 +22,10 @@ export default function DocumentSharing({
   people, initialVisibility = "ONLY_ME", initialShares = [],
 }: SharingProps) {
   const [visibility, setVisibility] = useState(initialVisibility);
-  const [shares, setShares] = useState(initialShares);
+  const [manualShares, setShares] = useState(() =>
+    initialVisibility === "INTERNAL" ? initialShares.filter(s => s.canWrite) : initialShares
+  );
+  const [internalPermissions, setInternalPermissions] = useState<Share[]>();
   const [showPicker, setShowPicker] = useState(false);
 
   if (!people) return (
@@ -32,6 +35,8 @@ export default function DocumentSharing({
   );
 
   const isPrivate = visibility === "PRIVATE";
+  const isInternal = visibility === "INTERNAL";
+  const shares = isInternal ? internalShares(people, internalPermissions ?? manualShares) : manualShares;
   const selected = new Map(shares.map(s => [s.userId, s.canWrite]));
   const writers = shares.filter(s => s.canWrite).length;
   const privateRequirement = "Select at least one person for a private document.";
@@ -65,9 +70,10 @@ export default function DocumentSharing({
       </fieldset>
 
       {visibility !== "ONLY_ME" && (
-        isPrivate || shares.length > 0 || showPicker ? (
+        isInternal || isPrivate || shares.length > 0 || showPicker ? (
           <PeoplePicker
             allowSelectAll
+            selectionLocked={isInternal}
             people={people}
             selectedIds={shares.map(s => s.userId)}
             onSelectionChange={ids => setShares(ids.map(userId => ({
@@ -75,7 +81,7 @@ export default function DocumentSharing({
             })))}
             name={id => selected.get(id) ? "write" : "read"}
             groupLabel="assigned people"
-            legend={shares.length
+            legend={isInternal || shares.length
               ? `Assigned people (${shares.length}) · ${shares.length - writers} read · ${writers} write`
               : isPrivate ? "Assign people (required)" : "Assign people (optional)"}
             legendClassName="mb-2 text-sm font-medium text-slate-700"
@@ -88,7 +94,8 @@ export default function DocumentSharing({
                 value={selected.get(id) ? "write" : "read"}
                 onChange={event => {
                   const canWrite = event.target.value === "write";
-                  setShares(shares.map(s => s.userId === id ? { ...s, canWrite } : s));
+                  const update = isInternal ? setInternalPermissions : setShares;
+                  update(shares.map(s => s.userId === id ? { ...s, canWrite } : s));
                 }}
               >
                 <option value="read">Read</option>

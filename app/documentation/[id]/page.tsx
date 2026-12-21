@@ -7,8 +7,8 @@ import { getPage } from "@/lib/pagination";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
-import { readableBy, documentRole, visibilityLabels } from "@/lib/documentAccess";
-import { activeViewer, visibleAssignments } from "@/lib/documentUsers";
+import { readableBy, documentRole, internalShares, visibilityLabels } from "@/lib/documentAccess";
+import { activeViewer, documentPeople, visibleAssignments } from "@/lib/documentUsers";
 import DocumentAssignments from "@/components/documentation/DocumentAssignments";
 import DocumentBody, { documentBodySelect } from "@/components/documentation/DocumentBody";
 
@@ -66,10 +66,17 @@ export default async function DocumentationViewPage({
 
   if (!doc) notFound();
   const role = documentRole(userId, doc);
+  if (role === "Owner" && doc.visibility === "INTERNAL") {
+    const people = await documentPeople(userId);
+    doc.shares = internalShares(people, doc.shares).map((share, index) => ({
+      ...share, user: { name: people[index].name },
+    }));
+  }
   const search = typeof query.q === "string" ? query.q.trim() : "";
   const backHref = search
     ? `/documentation?tab=${query.tab === "shared" ? "shared" : "mine"}&q=${encodeURIComponent(search)}&page=${getPage(query.page)}`
-    : doc.shares.length ? "/documentation?tab=shared" : "/documentation";
+    : role !== "Owner" && (doc.visibility === "INTERNAL" || doc.shares.length)
+      ? "/documentation?tab=shared" : "/documentation";
 
   return (
     <DashboardLayout>

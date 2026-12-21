@@ -9,6 +9,11 @@ export const visibilityLabels = {
 
 export type Share = { userId: string; canWrite: boolean };
 
+export function internalShares(people: { id: string }[], shares: Share[]): Share[] {
+  const writers = new Set(shares.filter(s => s.canWrite).map(s => s.userId));
+  return people.map(({ id }) => ({ userId: id, canWrite: writers.has(id) }));
+}
+
 export function writableBy(userId: string): Prisma.DocumentationWhereInput {
   return { OR: [
     { createdById: userId },
@@ -32,7 +37,10 @@ export function documentGroup(
   if (tab === "mine") return { createdById: userId };
   const others = { OR: [{ createdById: null }, { createdById: { not: userId } }] };
   return {
-    ...others, visibility: { not: "ONLY_ME" }, shares: { some: { userId } },
+    AND: [others, { OR: [
+      { visibility: "INTERNAL" },
+      { visibility: { in: ["PRIVATE", "PUBLIC"] }, shares: { some: { userId } } },
+    ] }],
   };
 }
 
