@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import DeferredContent from "@/components/dashboard/DeferredContent";
 import LogTimeDialog from "@/components/tasks/LogTimeDialog";
 import ReopenCauseField from "@/components/tasks/ReopenCauseField";
 import TaskDetailsDialog from "@/components/tasks/TaskDetailsDialog";
@@ -22,7 +23,6 @@ import type {
   BoardColumn,
   BoardGroup,
   BoardStatus,
-  BoardTimeLog,
 } from "@/lib/taskBoard";
 
 type TaskBoardProps = {
@@ -79,7 +79,7 @@ const SINGLE_BOARD = "board";
  */
 type TimePrompt = DragCard & {
   completing: boolean;
-  logs?: BoardTimeLog[];
+  savedTime?: Pick<BoardCard, "logCount" | "minutes">;
 };
 
 /** The dot beside a column heading, and the tint of its cards' left edge. */
@@ -406,6 +406,53 @@ function statusFormData(id: string, status: TaskStatus, reopen?: ReopenAnswer) {
   return formData;
 }
 
+function AssigneeBoard({
+  group, initiallyOpen, renderColumns,
+}: {
+  group: BoardGroup;
+  initiallyOpen: boolean;
+  renderColumns: (key: string, columns: BoardColumn[]) => React.ReactNode;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      className="group rounded-lg border border-slate-200 bg-white"
+    >
+      <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-3">
+          <Avatar name={group.name} />
+          <span className="truncate text-sm font-semibold text-slate-900">
+            {group.name ?? "Unassigned"}
+          </span>
+          <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-500">
+            {group.taskCount} {group.taskCount === 1 ? "task" : "tasks"}
+          </span>
+        </span>
+        <span
+          aria-hidden
+          className="shrink-0 -rotate-90 text-xs text-slate-400 transition group-open:rotate-0"
+        >
+          &#9660;
+        </span>
+      </summary>
+      <div className="border-t border-slate-100 p-3">
+        {group.columns ? renderColumns(group.key, group.columns) : (
+          <DeferredContent<BoardColumn[]>
+            url={`/api/boards/${encodeURIComponent(group.key)}`}
+            active={open}
+            snapshot={group}
+            label="tasks"
+          >
+            {(columns) => renderColumns(group.key, columns)}
+          </DeferredContent>
+        )}
+      </div>
+    </details>
+  );
+}
+
 export default function TaskBoard({
   heading,
   description,
@@ -660,7 +707,7 @@ export default function TaskBoard({
                                         reopenCount: card.reopenCount,
                                         group,
                                         completing: false,
-                                        logs: card.timeLogs,
+                                        savedTime: card,
                                       }),
                                   },
                                   ...(column.status === "completed"
@@ -691,7 +738,7 @@ export default function TaskBoard({
                                           reopenCount: card.reopenCount,
                                           group,
                                           completing: false,
-                                          logs: card.timeLogs,
+                                          savedTime: card,
                                         }),
                                     },
                                     {
@@ -775,34 +822,12 @@ export default function TaskBoard({
             </p>
           ) : (
             groups.map((group) => (
-              // Every board starts folded but the signed-in person's own; a
-              // tap opens anyone else's.
-              <details
+              <AssigneeBoard
                 key={group.key}
-                open={group.key === openGroupKey}
-                className="group rounded-lg border border-slate-200 bg-white"
-              >
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-                  <span className="flex min-w-0 items-center gap-3">
-                    <Avatar name={group.name} />
-                    <span className="truncate text-sm font-semibold text-slate-900">
-                      {group.name ?? "Unassigned"}
-                    </span>
-                    <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-500">
-                      {group.taskCount} {group.taskCount === 1 ? "task" : "tasks"}
-                    </span>
-                  </span>
-                  <span
-                    aria-hidden
-                    className="shrink-0 -rotate-90 text-xs text-slate-400 transition group-open:rotate-0"
-                  >
-                    &#9660;
-                  </span>
-                </summary>
-                <div className="border-t border-slate-100 p-3">
-                  {renderColumns(group.key, group.columns)}
-                </div>
-              </details>
+                group={group}
+                initiallyOpen={group.key === openGroupKey}
+                renderColumns={renderColumns}
+              />
             ))
           )}
         </div>
@@ -919,7 +944,7 @@ export default function TaskBoard({
           onClose={() => setTimePrompt(null)}
           onSaved={handleTimeSaved}
           completing={timePrompt.completing}
-          savedLogs={timePrompt.logs}
+          savedTime={timePrompt.savedTime}
         />
       ) : null}
     </section>

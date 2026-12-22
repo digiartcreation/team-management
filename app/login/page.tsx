@@ -114,7 +114,7 @@ export default function LoginPage() {
         password,
         role,
         redirect: false,
-        callbackUrl: "/",
+        callbackUrl: role === "manager" ? "/manager" : role === "member" ? "/member" : "/",
       });
 
       if (!result || result.error) {

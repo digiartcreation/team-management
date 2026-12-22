@@ -15,6 +15,25 @@ export const getShellSession = cache(() => auth());
 
 type ShellUser = { id?: string; role?: string } | undefined;
 
+async function loadAnnouncements(userId?: string, role?: string) {
+  const empty = { unreadNotifications: 0, visibleNotifications: [] };
+  if (!userId) return empty;
+
+  // The badge includes expired announcements. Admins only see the banner.
+  // With no unread rows there can't be a banner, so skip its query entirely.
+  const where = getVisibleNotificationWhere(userId, { isRead: false });
+  const unreadNotifications = role === "admin" ? 0 : await prisma.notification.count({ where });
+  if (role !== "admin" && unreadNotifications === 0) return empty;
+
+  const visibleNotifications = await prisma.notification.findMany({
+    where: { ...where, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+    select: { id: true, title: true, message: true, important: true },
+    orderBy: { createdAt: "desc" },
+    take: 8,
+  });
+  return { unreadNotifications, visibleNotifications };
+}
+
 /**
  * Everything the menu and the banner show: the viewer's account (for the
  * inactive check), unread announcements, the menu badges and the calendar
@@ -24,31 +43,15 @@ type ShellUser = { id?: string; role?: string } | undefined;
  */
 export const getShellData = cache(
   async (userId: string | undefined, role: string | undefined, reviewModule?: ModuleKey) => {
-    const [account, unreadNotifications, visibleNotifications, moduleAlertCounts, calendarCounts] =
+    const [account, announcements, moduleAlertCounts, calendarCounts] =
       await Promise.all([
         userId ? getViewerAccount(userId) : null,
-        userId && role !== "admin"
-          ? prisma.notification.count({
-              where: getVisibleNotificationWhere(userId, {
-                isRead: false,
-              }),
-            })
-          : 0,
-        userId
-          ? prisma.notification.findMany({
-              where: getVisibleNotificationWhere(userId, {
-                isRead: false,
-                OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-              }),
-              orderBy: { createdAt: "desc" },
-              take: 8,
-            })
-          : [],
+        loadAnnouncements(userId, role),
         getSidebarAlertCounts(userId, role, reviewModule),
         userId ? countTodayAndTomorrow({ id: userId, role }) : undefined,
       ]);
 
-    return { account, unreadNotifications, visibleNotifications, moduleAlertCounts, calendarCounts };
+    return { account, ...announcements, moduleAlertCounts, calendarCounts };
   }
 );
 

@@ -25,8 +25,6 @@ export default async function MemberDashboardPage() {
     redirect("/login");
   }
 
-  preloadShell(session);
-
   const sessionUser = session.user as typeof session.user & {
     id?: string;
     role?: string;
@@ -35,6 +33,8 @@ export default async function MemberDashboardPage() {
   if (sessionUser.role === "manager") {
     redirect("/manager");
   }
+
+  preloadShell(session);
 
   // Spelled out rather than left as sessionUser.id: an undefined id is a
   // filter Prisma drops, which would put every task in the workspace on one
@@ -45,8 +45,6 @@ export default async function MemberDashboardPage() {
     prisma.user.findUnique({
       where: { id: sessionUser.id },
       select: {
-        name: true,
-        role: true,
         team: {
           select: {
             name: true,

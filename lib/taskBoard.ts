@@ -1,7 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ACTIVE_USER, visibleTasks } from "@/lib/activeUsers";
-import { splitReopenMinutes } from "@/lib/duration";
 import { COMPLETED_STALE_DAYS, formatTaskStatus } from "@/lib/taskStatus";
 
 /**
@@ -48,8 +47,7 @@ export type BoardCard = {
    * in red.
    */
   completedStale: boolean;
-  /** Every entry logged against the task, newest first. */
-  timeLogs: BoardTimeLog[];
+  logCount: number;
 };
 
 export type BoardTimeLog = {
@@ -80,17 +78,15 @@ export function columnTotal(columns: BoardColumn[], status: BoardStatus) {
  * Loads the dashboard board for whichever slice of tasks the caller owns --
  * everything for an admin, one team for a manager, one person for an employee.
  *
- * Two queries, whatever the number of columns: the first lists every task on
- * the board (id and status only), which gives each column's count -- true even
- * where its cards are capped -- and picks the cards it shows; the second loads
- * just those cards. Loading each column on its own took four queries, plus
- * four more per column for its client, assignee and time logs.
+ * Pick the newest cards per column without losing the full counts. Only
+ * these cards need details and time totals.
  */
 export async function loadTaskBoard(
   where: Prisma.TaskWhereInput
 ): Promise<BoardColumn[]> {
+  const scope = visibleTasks({ ...where, status: { in: [...BOARD_COLUMNS] } });
   const onBoard = await prisma.task.findMany({
-    where: visibleTasks({ ...where, status: { in: [...BOARD_COLUMNS] } }),
+    where: scope,
     // Most recently touched first, so a column opens on what moved last.
     orderBy: { updatedAt: "desc" },
     select: { id: true, status: true },
@@ -109,13 +105,15 @@ export async function loadTaskBoard(
   }
 
   const shownIds = [...columnIds.values()].flat();
-  const cards =
-    shownIds.length > 0
-      ? await prisma.task.findMany({
-          where: { id: { in: shownIds } },
+  const [cards, times] = shownIds.length
+    ? await Promise.all([
+        prisma.task.findMany({
+          where: { AND: [scope, { id: { in: shownIds } }] },
           select: BOARD_CARD_SELECT,
-        })
-      : [];
+        }),
+        loadCardTimes(shownIds),
+      ])
+    : [[], new Map<string, CardTime>()] as const;
   const cardsById = new Map(cards.map((card) => [card.id, card]));
 
   return BOARD_COLUMNS.map((status) => ({
@@ -125,7 +123,7 @@ export async function loadTaskBoard(
     // In the first query's order; a task deleted in between is left out.
     cards: (columnIds.get(status) ?? []).flatMap((id) => {
       const card = cardsById.get(id);
-      return card ? [toBoardCard(card)] : [];
+      return card ? [toBoardCard(card, times.get(id))] : [];
     }),
   }));
 }
@@ -138,32 +136,46 @@ const BOARD_CARD_SELECT = {
   clientWork: true,
   reopenCount: true,
   completedAt: true,
-  assignedToId: true,
   client: { select: { name: true } },
   assignedTo: { select: { name: true } },
-  timeLogs: {
-    select: {
-      minutes: true,
-      reopenCycle: true,
-      note: true,
-      date: true,
-      user: { select: { name: true } },
-    },
-    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
-  },
 } satisfies Prisma.TaskSelect;
 
 type BoardTask = Prisma.TaskGetPayload<{ select: typeof BOARD_CARD_SELECT }>;
 
 const COMPLETED_STALE_MS = COMPLETED_STALE_DAYS * 24 * 60 * 60 * 1000;
 
-function toBoardCard(task: BoardTask): BoardCard {
-  const time = splitReopenMinutes(task.timeLogs);
-  // Logs arrive newest first, so the first rework note is the latest word on
-  // why the task came back.
-  const latestReopenNote =
-    task.timeLogs.find((log) => log.reopenCycle > 0 && log.note)?.note ?? null;
+type CardTime = Pick<BoardCard, "minutes" | "reopenMinutes" | "logCount" | "latestReopenNote">;
 
+// Return one summary per card. Only tasks with rework need the additional
+// lookup for the newest nonempty note, ordered as in the saved-time dialog.
+async function loadCardTimes(ids: string[]) {
+  const rows = await prisma.$queryRaw<{
+    taskId: string;
+    minutes: Prisma.Decimal;
+    reopenMinutes: Prisma.Decimal;
+    logCount: bigint;
+    latestReopenNote: string | null;
+  }[]>`
+    SELECT l.taskId, SUM(l.minutes) AS minutes, COUNT(*) AS logCount,
+           SUM(CASE WHEN l.reopenCycle > 0 THEN l.minutes ELSE 0 END) AS reopenMinutes,
+           CASE WHEN MAX(l.reopenCycle) > 0 THEN (
+             SELECT r.note FROM \`TaskTimeLog\` r
+             WHERE r.taskId = l.taskId AND r.reopenCycle > 0 AND LENGTH(r.note) > 0
+             ORDER BY r.date DESC, r.createdAt DESC LIMIT 1
+           ) END AS latestReopenNote
+    FROM \`TaskTimeLog\` l
+    WHERE l.taskId IN (${Prisma.join(ids)})
+    GROUP BY l.taskId
+  `;
+  return new Map(rows.map((row) => [row.taskId, {
+    minutes: Number(row.minutes),
+    reopenMinutes: Number(row.reopenMinutes),
+    logCount: Number(row.logCount),
+    latestReopenNote: row.latestReopenNote,
+  }]));
+}
+
+function toBoardCard(task: BoardTask, time?: CardTime): BoardCard {
   return {
     id: task.id,
     title: task.title,
@@ -171,23 +183,17 @@ function toBoardCard(task: BoardTask): BoardCard {
     clientName: task.client?.name ?? null,
     clientWork: task.clientWork,
     assigneeName: task.assignedTo?.name ?? null,
-    minutes: time.total,
-    reopenMinutes: time.reopen,
+    minutes: time?.minutes ?? 0,
+    reopenMinutes: time?.reopenMinutes ?? 0,
+    logCount: time?.logCount ?? 0,
     reopenCount: task.reopenCount,
-    latestReopenNote,
+    latestReopenNote: time?.latestReopenNote ?? null,
     completedAt: task.completedAt?.toISOString() ?? null,
     // Worked out here, on the server, so the page and the browser agree.
     completedStale:
       task.status === "completed" &&
       task.completedAt !== null &&
       Date.now() - task.completedAt.getTime() > COMPLETED_STALE_MS,
-    timeLogs: task.timeLogs.map((log) => ({
-      minutes: log.minutes,
-      // Log dates are stored as their UTC midnight.
-      date: log.date.toISOString().slice(0, 10),
-      userName: log.user.name,
-      note: log.note,
-    })),
   };
 }
 
@@ -209,121 +215,38 @@ export type BoardGroup = {
   name: string | null;
   /** Every task on this person's board, across all four columns. */
   taskCount: number;
-  columns: BoardColumn[];
+  /** Folded boards start with a count only. */
+  columns?: BoardColumn[];
 };
 
 /**
- * Splits the board by assignee: one board per employee, even an empty one so
- * nobody silently drops off the dashboard, plus anyone else who has board
- * tasks (an admin or manager can be assigned work too), and an Unassigned
- * board when anything is waiting on an owner.
- *
- * Closed work is not on the board, so this is the open and recently finished
- * tasks only. As on loadTaskBoard, the first query lists every board task
- * with just enough to count and place it, and full card data -- time logs
- * included -- is loaded for the cards shown only: a column shows at most
- * COLUMN_CARD_LIMIT, and finished tasks pile up beyond that.
+ * Every active member, plus other active assignees with tasks. Keep the
+ * unassigned group last. Only the viewer's own board starts expanded.
  */
-export async function loadTaskBoardsByAssignee(): Promise<BoardGroup[]> {
-  const [members, onBoard] = await Promise.all([
+export async function loadTaskBoardsByAssignee(viewerId?: string): Promise<BoardGroup[]> {
+  const [people, totals] = await Promise.all([
     prisma.user.findMany({
-      where: { role: "member", ...ACTIVE_USER },
+      where: ACTIVE_USER,
       orderBy: { name: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, role: true },
     }),
-    prisma.task.findMany({
+    prisma.task.groupBy({
+      by: ["assignedToId"],
       where: visibleTasks({ status: { in: [...BOARD_COLUMNS] } }),
-      // Most recently touched first, so a column opens on what moved last.
-      orderBy: { updatedAt: "desc" },
-      select: {
-        id: true,
-        status: true,
-        assignedToId: true,
-        assignedTo: { select: { name: true } },
-      },
+      _count: { _all: true },
     }),
   ]);
+  const counts = new Map(totals.map((row) => [row.assignedToId, row._count._all]));
+  const groups: BoardGroup[] = people
+    .filter((person) => person.role === "member" || counts.has(person.id))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map(({ id, name }) => ({ key: id, name, taskCount: counts.get(id) ?? 0 }));
 
-  const people = new Map(members.map((member) => [member.id, member.name]));
-  // Per board ("unassigned" or an assignee's id): its task count, and each
-  // column's count and the ids of the cards it shows.
-  const boards = new Map<
-    string,
-    { taskCount: number; columns: Map<string, { total: number; ids: string[] }> }
-  >();
-
-  for (const task of onBoard) {
-    const key = task.assignedToId ?? "unassigned";
-
-    if (task.assignedToId && !people.has(task.assignedToId)) {
-      people.set(task.assignedToId, task.assignedTo?.name ?? "Unknown");
-    }
-
-    let board = boards.get(key);
-
-    if (!board) {
-      board = {
-        taskCount: 0,
-        columns: new Map(BOARD_COLUMNS.map((status) => [status, { total: 0, ids: [] }])),
-      };
-      boards.set(key, board);
-    }
-
-    board.taskCount += 1;
-    const column = board.columns.get(task.status);
-
-    if (column) {
-      column.total += 1;
-
-      if (column.ids.length < COLUMN_CARD_LIMIT) {
-        column.ids.push(task.id);
-      }
-    }
+  if (counts.has(null)) {
+    groups.push({ key: "unassigned", name: null, taskCount: counts.get(null)! });
   }
 
-  const shownIds = [...boards.values()].flatMap((board) =>
-    [...board.columns.values()].flatMap((column) => column.ids)
-  );
-  const cards =
-    shownIds.length > 0
-      ? await prisma.task.findMany({
-          where: { id: { in: shownIds } },
-          select: BOARD_CARD_SELECT,
-        })
-      : [];
-  const cardsById = new Map(cards.map((card) => [card.id, card]));
-
-  const toBoardGroup = (key: string, name: string | null): BoardGroup => {
-    const board = boards.get(key);
-
-    return {
-      key,
-      name,
-      taskCount: board?.taskCount ?? 0,
-      columns: BOARD_COLUMNS.map((status) => {
-        const column = board?.columns.get(status);
-
-        return {
-          status,
-          label: formatTaskStatus(status),
-          total: column?.total ?? 0,
-          // In the first query's order; a task deleted in between is left out.
-          cards: (column?.ids ?? []).flatMap((id) => {
-            const card = cardsById.get(id);
-            return card ? [toBoardCard(card)] : [];
-          }),
-        };
-      }),
-    };
-  };
-
-  const groups: BoardGroup[] = [...people.entries()]
-    .sort(([, a], [, b]) => a.localeCompare(b))
-    .map(([id, name]) => toBoardGroup(id, name));
-
-  if (boards.has("unassigned")) {
-    groups.push(toBoardGroup("unassigned", null));
-  }
-
+  const own = groups.find((group) => group.key === viewerId);
+  if (own) own.columns = await loadTaskBoard({ assignedToId: own.key });
   return groups;
 }
