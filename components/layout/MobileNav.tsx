@@ -122,9 +122,7 @@ export default function MobileNav({ title, homeHref, ...navProps }: MobileNavPro
               </svg>
             </button>
           </div>
-          <div className="flex-1 overflow-y-auto px-3 py-3">
-            <SidebarNav {...navProps} variant="drawer" />
-          </div>
+          <SidebarNav {...navProps} variant="drawer" />
         </div>
         ) : null}
       </dialog>

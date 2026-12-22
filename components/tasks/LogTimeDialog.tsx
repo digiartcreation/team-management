@@ -1,9 +1,10 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import DeferredContent from "@/components/dashboard/DeferredContent";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { logTaskTime, type LogTimeState } from "@/app/tasks/actions";
 import { formatDuration } from "@/lib/duration";
-import type { BoardTimeLog } from "@/lib/taskBoard";
+import type { BoardCard, BoardTimeLog } from "@/lib/taskBoard";
 import { isOnReopenCycle } from "@/lib/taskStatus";
 
 type LogTimeDialogProps = {
@@ -18,7 +19,7 @@ type LogTimeDialogProps = {
   onSaved: () => void;
   completing: boolean;
   /** Entries already logged, listed under "Saved time". */
-  savedLogs?: BoardTimeLog[];
+  savedTime?: Pick<BoardCard, "logCount" | "minutes">;
 };
 
 const logDateFormatter = new Intl.DateTimeFormat("en", {
@@ -59,8 +60,9 @@ export default function LogTimeDialog({
   onClose,
   onSaved,
   completing,
-  savedLogs = [],
+  savedTime,
 }: LogTimeDialogProps) {
+  const [showHistory, setShowHistory] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const [state, formAction, isPending] = useActionState<
@@ -164,42 +166,52 @@ export default function LogTimeDialog({
           <input name="note" type="text" className={fieldClass} />
         </label>
 
-        {savedLogs.length > 0 ? (
-          <details className="rounded-md border border-slate-200">
+        {savedTime && savedTime.logCount > 0 ? (
+          <details
+            className="rounded-md border border-slate-200"
+            onToggle={(event) => setShowHistory(event.currentTarget.open)}
+          >
             <summary className="flex cursor-pointer items-center justify-between gap-3 px-3 py-2 text-sm font-medium text-slate-700">
               <span>
-                Saved time · {savedLogs.length}{" "}
-                {savedLogs.length === 1 ? "entry" : "entries"}
+                Saved time · {savedTime.logCount}{" "}
+                {savedTime.logCount === 1 ? "entry" : "entries"}
               </span>
               <span className="font-mono text-xs text-slate-500">
-                {formatDuration(
-                  savedLogs.reduce((sum, log) => sum + log.minutes, 0)
-                )}
+                {formatDuration(savedTime.minutes)}
               </span>
             </summary>
-            <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200">
-              {savedLogs.map((log, index) => (
-                <li
-                  key={`${log.date}-${index}`}
-                  className="flex items-start justify-between gap-3 px-3 py-2 text-xs"
-                >
-                  <span className="min-w-0">
-                    <span className="text-slate-700">
-                      {logDateFormatter.format(new Date(`${log.date}T00:00:00Z`))}
-                    </span>
-                    <span className="text-slate-400"> · {log.userName}</span>
-                    {log.note ? (
-                      <span className="block break-words italic text-slate-500">
-                        {log.note}
+            <DeferredContent<BoardTimeLog[]>
+              url={`/api/tasks/${encodeURIComponent(taskId)}/time-logs`}
+              active={showHistory}
+              snapshot={savedTime}
+              label="saved time"
+            >
+              {(savedLogs) => (
+                <ul className="max-h-48 divide-y divide-slate-100 overflow-y-auto border-t border-slate-200">
+                  {savedLogs.map((log, index) => (
+                    <li
+                      key={`${log.date}-${index}`}
+                      className="flex items-start justify-between gap-3 px-3 py-2 text-xs"
+                    >
+                      <span className="min-w-0">
+                        <span className="text-slate-700">
+                          {logDateFormatter.format(new Date(`${log.date}T00:00:00Z`))}
+                        </span>
+                        <span className="text-slate-400"> · {log.userName}</span>
+                        {log.note ? (
+                          <span className="block break-words italic text-slate-500">
+                            {log.note}
+                          </span>
+                        ) : null}
                       </span>
-                    ) : null}
-                  </span>
-                  <span className="shrink-0 font-mono text-slate-600">
-                    {formatDuration(log.minutes)}
-                  </span>
-                </li>
-              ))}
-            </ul>
+                      <span className="shrink-0 font-mono text-slate-600">
+                        {formatDuration(log.minutes)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </DeferredContent>
           </details>
         ) : null}
 

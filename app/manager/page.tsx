@@ -26,8 +26,6 @@ export default async function ManagerDashboardPage() {
     redirect("/login");
   }
 
-  preloadShell(session);
-
   const sessionUser = session.user as typeof session.user & {
     id?: string;
     role?: string;
@@ -36,6 +34,8 @@ export default async function ManagerDashboardPage() {
   if (sessionUser.role === "member") {
     redirect("/member");
   }
+
+  preloadShell(session);
 
   // The team is known from the shell's account read (request-cached), so the
   // team board starts alongside the rest instead of after the lookup below.
@@ -47,8 +47,6 @@ export default async function ManagerDashboardPage() {
     prisma.user.findUnique({
       where: { id: sessionUser.id },
       select: {
-        name: true,
-        role: true,
         teamId: true,
         team: {
           select: {

@@ -24,10 +24,10 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
 export default async function NotificationsPage({ searchParams }: NotificationsPageProps) {
   const session = await getShellSession();
   if (!session?.user) redirect("/login");
-  preloadShell(session);
   const sessionUser = session.user as typeof session.user & { id?: string; role?: string };
   if (!sessionUser.id) redirect("/login");
   if (sessionUser.role === "admin") redirect("/");
+  preloadShell(session);
   const filters = await searchParams;
   const page = getPage(filters.page);
   const where = getVisibleNotificationWhere(sessionUser.id);

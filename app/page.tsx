@@ -22,8 +22,6 @@ export default async function Home() {
     redirect("/login");
   }
 
-  preloadShell(session);
-
   // The stat cards below are hidden for now, so their counts are not queried.
   // Bring these back together with the section.
   /*
@@ -61,10 +59,12 @@ export default async function Home() {
     redirect("/member");
   }
 
+  preloadShell(session);
+
   // Every team's work, split into a board per person, and the tasks this
   // admin was added to as a watcher.
   const [boards, watched] = await Promise.all([
-    loadTaskBoardsByAssignee(),
+    loadTaskBoardsByAssignee(sessionUser.id),
     loadWatchedBoard(sessionUser.id ?? "__no_user__"),
   ]);
 

@@ -2,6 +2,7 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { useLayoutEffect, useRef } from "react";
 import LogoutButton from "@/components/layout/LogoutButton";
 import PushNotificationToggle from "@/components/notifications/PushNotificationToggle";
 
@@ -48,6 +49,10 @@ function PendingMark() {
   );
 }
 
+// Each page mounts its own sidebar. Retain only the two scroll offsets in
+// this tab, so clicking a link doesn't move the surrounding menu items.
+const menuScroll = { sidebar: 0, drawer: 0 };
+
 export default function SidebarNav({
   items,
   unreadNotifications = 0,
@@ -57,18 +62,46 @@ export default function SidebarNav({
 }: SidebarNavProps) {
   const pathname = usePathname();
   const drawer = variant === "drawer";
+  const navRef = useRef<HTMLElement>(null);
+
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    function showSelection() {
+      if (!nav?.clientHeight) return;
+      nav.scrollTop = menuScroll[variant];
+      const link = nav.querySelector<HTMLElement>('[aria-current="page"]');
+      if (!link) return;
+
+      const top = link.offsetTop - nav.scrollTop;
+      if (top < 0 || top + link.offsetHeight > nav.clientHeight) {
+        // Move only this menu. The page keeps its normal navigation scroll.
+        nav.scrollTop = link.offsetTop - (nav.clientHeight - link.offsetHeight) / 2;
+      }
+    }
+
+    showSelection();
+    // The drawer has no height until its dialog opens. Also handle zoom
+    // and a window shrinking while a lower menu item is selected.
+    const observer = new ResizeObserver(showSelection);
+    observer.observe(nav);
+    return () => observer.disconnect();
+  }, [pathname, variant]);
 
   return (
     <nav
-      className={
-        drawer
-          ? "flex flex-col gap-1"
-          : "flex max-w-full gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0"
-      }
+      ref={navRef}
+      onScroll={(event) => {
+        menuScroll[variant] = event.currentTarget.scrollTop;
+      }}
+      className={`relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-width:thin] ${
+        drawer ? "gap-1 p-3" : "gap-2 px-6 pb-6"
+      }`}
     >
       {items.map((item) => {
-        const isActive =
-          item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const section = item.href === "/feedback/submissions" ? "/feedback" : item.href;
+        const isActive = pathname === section || pathname.startsWith(`${section}/`);
 
         return (
           <Link

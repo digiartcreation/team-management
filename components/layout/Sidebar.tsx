@@ -118,29 +118,27 @@ export default function Sidebar({
         calendarCounts={calendarCounts}
       />
       {/* Wide screens only; below that, the bar and menu above stand in. */}
-      <aside className="hidden border-b border-[#E5E7EB] bg-white text-[#1F2937] shadow-sm lg:flex lg:min-h-screen lg:w-64 lg:flex-col lg:border-b-0 lg:border-r">
-        <div className="flex w-full flex-col gap-4 p-4 lg:p-6">
-          <div className="rounded-lg border border-[#E5E7EB] bg-[#F8F7FB] p-3">
-            <div className="flex items-center gap-3">
-              <DigiartLogo className="h-11 w-11 shrink-0 rounded-md" />
-              <div className="min-w-0">
-                <p className="whitespace-nowrap text-base font-semibold leading-tight text-[#1F2937] lg:text-[15px] xl:text-base">
-                  Digiart Creation
-                </p>
-                <p className="mt-1 whitespace-nowrap text-xs font-medium text-[#6B7280]">
-                  {dashboardTitle}
-                </p>
-              </div>
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 flex-col gap-4 self-start border-r border-[#E5E7EB] bg-white pt-6 text-[#1F2937] shadow-sm lg:flex">
+        <div className="mx-6 shrink-0 rounded-lg border border-[#E5E7EB] bg-[#F8F7FB] p-3">
+          <div className="flex items-center gap-3">
+            <DigiartLogo className="h-11 w-11 shrink-0 rounded-md" />
+            <div className="min-w-0">
+              <p className="whitespace-nowrap text-base font-semibold leading-tight text-[#1F2937] lg:text-[15px] xl:text-base">
+                Digiart Creation
+              </p>
+              <p className="mt-1 whitespace-nowrap text-xs font-medium text-[#6B7280]">
+                {dashboardTitle}
+              </p>
             </div>
           </div>
-  
-          <SidebarNav
-            items={navItems}
-            unreadNotifications={unreadNotifications}
-            alertCounts={alertCounts}
-            calendarCounts={calendarCounts}
-          />
         </div>
+
+        <SidebarNav
+          items={navItems}
+          unreadNotifications={unreadNotifications}
+          alertCounts={alertCounts}
+          calendarCounts={calendarCounts}
+        />
       </aside>
     </>
   );

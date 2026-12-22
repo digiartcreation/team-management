@@ -23,7 +23,7 @@ export async function markNotificationRead(id: string) {
   const sessionUser = await getSessionUser();
   const notification = await prisma.notification.findUnique({
     where: { id },
-    select: { userId: true },
+    select: { userId: true, isRead: true },
   });
 
   if (!notification) {
@@ -34,10 +34,13 @@ export async function markNotificationRead(id: string) {
     redirect("/notifications");
   }
 
-  await prisma.notification.update({
-    where: { id },
-    data: { isRead: true },
-  });
+  if (!notification.isRead) {
+    await prisma.notification.update({
+      where: { id },
+      data: { isRead: true },
+      select: { id: true },
+    });
+  }
 
   revalidatePath("/notifications");
 }
@@ -48,7 +51,7 @@ export async function markAllNotificationsRead() {
     where:
       sessionUser.role === "admin"
         ? { id: "__admin_notifications_disabled__" }
-        : getVisibleNotificationWhere(sessionUser.id),
+        : getVisibleNotificationWhere(sessionUser.id, { isRead: false }),
     data: { isRead: true },
   });
 
