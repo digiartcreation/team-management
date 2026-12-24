@@ -389,13 +389,11 @@ async function validateTaskRelations(
 export async function saveEpic(data: FormData) {
   const viewer = await requireTaskUser();
   const account = await prisma.user.findUnique({
-    where: { id: viewer.id, isActive: true }, select: { teamId: true },
+    where: { id: viewer.id, isActive: true }, select: { id: true },
   });
   if (!account) redirect("/login");
   const id = getValue(data, "id");
-  const editable = viewer.role === "admin" ? {} :
-    viewer.role === "manager" && account.teamId ? { teamId: account.teamId } :
-    { teamId: account.teamId, createdById: viewer.id };
+  const editable = viewer.role === "admin" ? {} : { createdById: viewer.id };
   const current = id ? await prisma.epic.findFirst({ where: { id, ...editable } }) : null;
   if (id && !current) return "You cannot manage this epic.";
   if (current && getValue(data, "remove")) {
@@ -405,23 +403,33 @@ export async function saveEpic(data: FormData) {
     redirect("/tasks");
   }
   const name = getValue(data, "name");
-  const teamId = current ? current.teamId : viewer.role === "admin" ? getValue(data, "teamId") || null : account.teamId;
   if (!name || name.length > 100) return "Enter an epic name of up to 100 characters.";
-  if (viewer.role === "manager" && !teamId) return "Join a team before creating an epic.";
+  const ids = [...new Set(data.getAll("assigneeIds"))];
+  if (!ids.length) return "Assign at least one person to the epic.";
+  if (!ids.every((value): value is string => typeof value === "string" && !!value)) {
+    return "Choose people from the list.";
+  }
+  const active = await prisma.user.count({ where: { id: { in: ids }, isActive: true } });
+  if (active !== ids.length) return "Some people are no longer available. Refresh and try again.";
+  const create = ids.map(userId => ({ userId }));
   try {
     const existing = await prisma.epic.findFirst({
-      where: { teamId, name, ...(id && { id: { not: id } }), ...(!teamId && { createdById: viewer.id }) },
+      where: { name, createdById: current ? current.createdById : viewer.id, ...(id && { id: { not: id } }) },
+      select: { id: true },
     });
     if (existing) return "An epic with this name already exists.";
     if (current) {
-      await prisma.epic.update({ where: { id, ...editable }, data: { name } });
+      await prisma.epic.update({
+        where: { id, ...editable },
+        data: { name, assignees: { deleteMany: {}, create } },
+      });
     } else {
-      await prisma.epic.create({ data: { name, teamId, createdById: viewer.id } });
+      await prisma.epic.create({ data: { name, createdById: viewer.id, assignees: { create } } });
     }
   } catch {
-    return "Could not save the epic. Check the team and name and try again.";
+    return "Could not save the epic. Please try again.";
   }
-  revalidatePath("/tasks");
+  revalidatePath("/tasks", "layout");
 }
 
 export async function createTask(formData: FormData) {
@@ -464,7 +472,7 @@ export async function createTask(formData: FormData) {
   }
 
   await validateTaskRelations(assignedToId, teamId, managerTeamId);
-  const epicId = await validateEpic(sessionUser, teamId, getValue(formData, "epicId") || null);
+  const epicId = await validateEpic(sessionUser, getValue(formData, "epicId") || null);
   const { clientId, clientWork } = await resolveClientMapping(
     requestedClientId,
     requestedClientWork
@@ -557,7 +565,7 @@ export async function updateTask(formData: FormData) {
   }
 
   await validateTaskRelations(assignedToId, teamId, managerTeamId, id);
-  const epicId = await validateEpic(sessionUser, teamId, getValue(formData, "epicId") || null);
+  const epicId = getValue(formData, "epicId") || null;
   const { clientId, clientWork } = await resolveClientMapping(
     requestedClientId,
     requestedClientWork
@@ -577,6 +585,7 @@ export async function updateTask(formData: FormData) {
     const previous = await prisma.task.findUnique({
       where: { id },
       select: {
+        epicId: true,
         assignedToId: true,
         status: true,
         teamId: true,
@@ -597,6 +606,8 @@ export async function updateTask(formData: FormData) {
       throw new Error("You can only edit tasks assigned to you.");
     }
 
+    // Reassigning an epic must not detach existing tasks on an unrelated edit.
+    if (epicId !== previous.epicId) await validateEpic(sessionUser, epicId);
     assertStatusMove(previous.status, status);
 
     // An employee finishing work from the edit form owes the same hours as

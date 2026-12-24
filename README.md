@@ -10,11 +10,20 @@ reference and keep their original IDs. Existing documents stay at the root.
 
 ```bash
 npx prisma db execute --file prisma/add-epics-folders-ideas.sql --schema prisma/schema.prisma
+```
+
+If the database already has the original team-based Epic table, start here.
+Run the following migration once after the original epic schema is installed.
+It assigns existing team epics to the current members of each team and
+unassigned epics to their creators. Task links and task teams stay intact.
+
+```bash
+npx prisma db execute --file prisma/add-epic-assignees.sql --schema prisma/schema.prisma
 npx prisma generate
 ```
 
 For a new empty development database, use `npx prisma db push` to create
-the entire schema and skip the upgrade script.
+the entire schema and skip both upgrade scripts.
 
 Then run the development server:
 

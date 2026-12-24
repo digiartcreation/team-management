@@ -105,7 +105,7 @@ export default async function EditTaskPage({ params }: EditTaskPageProps) {
   const watcherIds = task.watchers.map((watcher) => watcher.userId);
   // Need the task itself, so they cannot join the Promise.all above.
   const [epics, clients, watcherOptions] = await Promise.all([
-    epicOptions(sessionUser),
+    epicOptions(sessionUser, task.epicId),
     getTaskClientOptions(task.clientId),
     getWatcherOptions(watcherIds),
   ]);

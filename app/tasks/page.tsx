@@ -13,6 +13,8 @@ import {
 } from "@/lib/filterOptions";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import FormDialog from "@/components/ui/FormDialog";
+import PeoplePicker from "@/components/ui/PeoplePicker";
+import { getWatcherOptions } from "@/lib/taskWatchers";
 import TaskReference from "@/components/tasks/TaskReference";
 import { epicOptions } from "@/lib/epics";
 import { saveEpic } from "./actions";
@@ -61,7 +63,6 @@ type TasksPageProps = {
   searchParams: Promise<{
     status?: string;
     epicId?: string;
-    q?: string;
     priority?: string;
     teamId?: string;
     assignedToId?: string;
@@ -333,6 +334,30 @@ function TaskActions({
 }
 
 
+function EpicDialog({ people, epic, selectedIds = [] }: {
+  people: { id: string; name: string }[];
+  epic?: { id: string; name: string };
+  selectedIds?: string[];
+}) {
+  const title = epic ? "Edit epic" : "New epic";
+  return (
+    <FormDialog action={saveEpic} title={title} trigger={title}
+      submit={epic ? "Save changes" : "Create epic"}
+      className={epic ? "text-sm font-medium text-purple-800 hover:underline" : undefined}>
+      {epic && <input name="id" type="hidden" value={epic.id} />}
+      <label className="grid gap-2 text-sm font-medium">Epic name
+        <input name="name" defaultValue={epic?.name} required maxLength={100} placeholder="e.g. Website launch"
+          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-base sm:text-sm" />
+      </label>
+      <div className="min-w-0 max-sm:[&_label]:min-h-11 max-sm:[&_input[type=search]]:text-base">
+        <PeoplePicker people={people} selectedIds={selectedIds} name="assigneeIds" allowSelectAll
+          legend="Assign people" groupLabel="epic assignees" requiredMessage="Assign at least one person."
+          hint="Selected people can use this epic on their tasks. Task permissions stay the same." />
+      </div>
+    </FormDialog>
+  );
+}
+
 export default async function TasksPage({ searchParams }: TasksPageProps) {
   const session = await getShellSession();
 
@@ -370,14 +395,6 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
     where.teamId = managerTeamId;
   }
 
-  const query = typeof filters.q === "string" ? filters.q.trim() : "";
-  const number = /^(?:TASK-?|#)?(\d{1,10})$/i.exec(query)?.[1];
-  if (query) {
-    where.OR = [
-      { title: { contains: query } }, { id: query },
-      ...(number && Number(number) <= 2147483647 ? [{ number: Number(number) }] : []),
-    ];
-  }
   const epicId = typeof filters.epicId === "string" ? filters.epicId : "";
   if (epicId) where.epicId = epicId === "none" ? null : epicId;
 
@@ -443,7 +460,8 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   // An inactive employee's tasks are hidden until they are made active again.
   const shownWhere = visibleTasks(where);
 
-  const [epics, tasks, totalTasks, employees, teams, clientOptions, done] = await Promise.all([
+  const [epicPeople, epics, tasks, totalTasks, employees, teams, clientOptions, done] = await Promise.all([
+    getWatcherOptions(),
     epicOptions(sessionUser),
     prisma.task.findMany({
       where: shownWhere,
@@ -494,9 +512,13 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
     }) : 0,
   ]);
   const selectedEpic = epics.find(epic => epic.id === epicId);
+  const assignments = selectedEpic ? await prisma.epicAssignee.findMany({
+    where: { epicId: selectedEpic.id, user: ACTIVE_USER }, select: { userId: true },
+  }) : [];
+  const assignedIds = new Set(assignments.map(row => row.userId));
+  const assignedPeople = epicPeople.filter(person => assignedIds.has(person.id));
   const actionRights = { today, canEditTasks, canDeleteTasks, isMember };
   const activeFilters = [
-    query,
     epicId,
     filters.status,
     filters.priority,
@@ -518,18 +540,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
           </div>
           {/* Everyone can add a task; editing other people's stays with managers. */}
           <div className="flex gap-2 max-sm:*:flex-1">
-            <FormDialog action={saveEpic} title="New epic" trigger="New epic" submit="Create epic">
-              <label className="grid gap-2 text-sm font-medium">Epic name
-                <input name="name" required maxLength={100} placeholder="e.g. Website launch" className="rounded-lg border border-slate-300 px-3 py-2" />
-              </label>
-              {sessionUser.role === "admin" && <label className="grid gap-2 text-sm font-medium">Team
-                <select name="teamId" defaultValue={filters.teamId} className="rounded-lg border border-slate-300 px-3 py-2">
-                  <option value="">No team</option>
-                  {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
-                </select>
-              </label>}
-              <p className="text-sm text-slate-500">Group related tasks under one goal. Select this epic when creating or editing a task for the same team.</p>
-            </FormDialog>
+            <EpicDialog people={epicPeople} />
             <Link href={selectedEpic ? `/tasks/new?epicId=${selectedEpic.id}` : "/tasks/new"}
               className="inline-flex items-center justify-center rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800">
               + Add Task
@@ -538,14 +549,12 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
         </header>
 
         <form className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4 [&_label]:min-w-0 [&_select]:w-full">
-          <input aria-label="Search tasks by title or ID" type="search" name="q" defaultValue={query}
-            placeholder="Search by title or task ID" className="min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm md:col-span-2" />
           <select name="epicId" aria-label="Filter by epic" defaultValue={epicId}
-            className="min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm md:col-span-2">
+            className="min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm md:col-span-4">
             <option value="">All epics</option>
             <option value="none">No epic</option>
             {epics.map(epic => <option key={epic.id} value={epic.id}>
-              {epic.name}{sessionUser.role === "admin" ? ` · ${epic.team?.name ?? "No team"}` : ""}
+              {epic.name}
             </option>)}
           </select>
           <MobileFilters active={activeFilters}>
@@ -715,15 +724,15 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
               <span className="text-sm text-purple-800">{done} of {totalTasks} matching tasks finished</span>
             </div>
             <progress aria-label="Epic progress" value={done} max={totalTasks || 1} className="mt-3 block h-2 w-full accent-purple-700" />
-            {(!isMember || selectedEpic.createdById === sessionUser.id) && (
+            <div className="mt-3 flex max-h-32 flex-wrap items-center gap-2 overflow-y-auto text-xs">
+              <span className="font-medium text-slate-600">Assigned people ({assignedPeople.length})</span>
+              {assignedPeople.map(person => (
+                <span key={person.id} className="rounded-full bg-white px-2.5 py-1 text-purple-900 [overflow-wrap:anywhere]">{person.name}</span>
+              ))}
+            </div>
+            {(sessionUser.role === "admin" || selectedEpic.createdById === sessionUser.id) && (
               <div className="mt-3 flex gap-4">
-                <FormDialog action={saveEpic} title="Rename epic" trigger="Rename" submit="Save changes"
-                  className="text-sm font-medium text-purple-800 hover:underline">
-                  <input name="id" type="hidden" value={selectedEpic.id} />
-                  <label className="grid gap-2 text-sm font-medium">Epic name
-                    <input name="name" defaultValue={selectedEpic.name} required maxLength={100} className="rounded-lg border border-slate-300 px-3 py-2" />
-                  </label>
-                </FormDialog>
+                <EpicDialog people={epicPeople} epic={selectedEpic} selectedIds={[...assignedIds]} />
                 <FormDialog action={saveEpic} title="Delete epic?" trigger="Delete epic" submit="Delete epic"
                   className="text-sm font-medium text-red-700 hover:underline">
                   <input name="id" type="hidden" value={selectedEpic.id} />

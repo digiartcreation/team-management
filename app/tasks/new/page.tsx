@@ -110,7 +110,7 @@ export default async function NewTaskPage({ searchParams }: NewTaskPageProps) {
           epics={epics}
           fixedTeam={scopedToTeam}
           defaultEpicId={epicId}
-          defaultTeamId={currentUser?.teamId ?? epics.find(e => e.id === epicId)?.teamId ?? undefined}
+          defaultTeamId={currentUser?.teamId ?? undefined}
         />
       </div>
     </DashboardLayout>

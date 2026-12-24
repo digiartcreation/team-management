@@ -42,7 +42,7 @@ type TaskFormProps = {
   defaultAssigneeId?: string;
   defaultTeamId?: string;
   fixedTeam: boolean;
-  epics: { id: string; name: string; teamId: string | null }[];
+  epics: { id: string; name: string }[];
   defaultEpicId?: string;
   task?: {
     epicId: string | null;
