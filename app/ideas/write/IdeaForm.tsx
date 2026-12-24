@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useActionState, useState } from "react";
 import ClickToSubmitForm from "@/components/ui/ClickToSubmitForm";
 import SubmitButton from "@/components/ui/SubmitButton";
+import { MAX_IMAGE_BYTES, formatFileSize } from "@/lib/uploads";
 import { saveIdea } from "../actions";
 
 const RichTextEditor = dynamic(() => import("@/components/documentation/RichTextEditor"), {
@@ -19,6 +20,7 @@ export default function IdeaForm({ id, initialTitle, initialDescription }: {
 }) {
   const [title, setTitle] = useState(initialTitle);
   const [description, setDescription] = useState(initialDescription);
+  const [uploading, setUploading] = useState(false);
   const [error, action] = useActionState(saveIdea, "");
 
   return (
@@ -35,13 +37,19 @@ export default function IdeaForm({ id, initialTitle, initialDescription }: {
           <span className="text-xs text-slate-500">Up to 5,000 characters</span>
         </div>
         <input type="hidden" name="description" value={description} />
-        <RichTextEditor variant="basic" label="Idea description" initialData={initialDescription}
-          onChange={setDescription} placeholder="Describe your idea…" />
+        <RichTextEditor label="Idea description" initialData={initialDescription}
+          onChange={setDescription} onPendingChange={setUploading}
+          placeholder="Describe your idea…" />
+        <span className="text-xs text-slate-500" role="status">
+          {uploading ? "Uploading images…" : (
+            <>Upload, paste or drop PNG, JPEG, GIF or WebP images up to {formatFileSize(MAX_IMAGE_BYTES)} each.</>
+          )}
+        </span>
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
       <div className="flex flex-wrap justify-end gap-3 border-t border-slate-100 pt-4">
         <Link href="/ideas" className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-700">Cancel</Link>
-        <SubmitButton pendingLabel="Saving…" className="min-h-11 rounded-lg bg-slate-950 px-5 text-sm font-medium text-white hover:bg-slate-800 max-sm:flex-1">
+        <SubmitButton disabled={uploading} pendingLabel="Saving…" className="min-h-11 rounded-lg bg-slate-950 px-5 text-sm font-medium text-white hover:bg-slate-800 max-sm:flex-1">
           {id ? "Save changes" : "Submit idea"}
         </SubmitButton>
       </div>

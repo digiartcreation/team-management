@@ -11,6 +11,7 @@ import ExpandableEntry from "@/components/ui/ExpandableEntry";
 import IdeaDescription from "./IdeaDescription";
 import { deleteIdea, reviewIdea } from "./actions";
 import { redirect } from "next/navigation";
+import "ckeditor5/ckeditor5-content.css";
 
 const field = "min-h-11 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-base font-normal sm:px-3 sm:text-sm";
 const link = "inline-flex min-h-11 items-center py-2 text-sm font-medium text-purple-800 hover:underline";
@@ -30,7 +31,6 @@ export default async function IdeasPage({ searchParams }: {
   const where = {
     AND: [
       own ? mine : visible,
-      { OR: [{ author: { isActive: true } }, { authorId: null }] },
       ...(status ? [{ status }] : []),
       ...(q ? [{ OR: [{ title: { contains: q } }, { description: { contains: q } }, { author: { name: { contains: q } } }] }] : []),
     ],
@@ -89,7 +89,7 @@ export default async function IdeasPage({ searchParams }: {
                   <span className="text-xs text-slate-500">{formatOfficeDate(idea.createdAt)}</span>
                 </div>
                 <h2 className="break-words text-lg font-semibold leading-snug text-slate-950">{idea.title}</h2>
-                <IdeaDescription html={ideaDescriptionHtml(idea.description)} />
+                <IdeaDescription html={ideaDescriptionHtml(idea.description, idea.id)} />
                 <p className="mt-auto break-words text-xs text-slate-500">
                   <strong className="font-semibold text-slate-700">{author ? "You" : idea.author?.name ?? "Former employee"}</strong>
                   {idea.team && ` · ${idea.team.name}`}

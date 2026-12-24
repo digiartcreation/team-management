@@ -430,12 +430,6 @@
   color: #0f172a;
 }
 
-.idea-form .doc-editor.doc-editor-compact .ck-editor__editable {
-  min-height: clamp(13rem, 36svh, 24rem);
-  font-size: 1rem;
-  padding-inline: 1rem;
-}
-
 @media (max-width: 639px) {
   .idea-form .doc-editor .ck-toolbar .ck-button {
     min-width: 42px;

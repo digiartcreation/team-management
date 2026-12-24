@@ -2,15 +2,27 @@ import { prisma } from "@/lib/prisma";
 import { ADMIN_ROLES } from "@/lib/roles";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
-import { sanitizeBasicHtml } from "@/lib/taskDescription";
+import { sanitizeDocumentationHtml } from "@/lib/documentation";
 
 // The existing TEXT column also contains plain text, including literal markup.
 // Keep the marker wordless so it doesn't match the board's keyword search.
 export const IDEA_HTML_PREFIX = "<!---->";
 
-export function ideaDescriptionHtml(stored: string) {
+// Keep the editor's original upload URLs in storage. Board readers use a
+// scoped URL so the image handler can check access to this specific idea.
+const uploadedImage = /(<img\b[^>]*?\ssrc=")\/api\/documentation\/images\/([a-z0-9]+)"/g;
+
+export function ideaImageIds(html: string) {
+  return new Set(Array.from(html.matchAll(uploadedImage), match => match[2]));
+}
+
+export function ideaDescriptionHtml(stored: string, ideaId?: string) {
   if (stored.startsWith(IDEA_HTML_PREFIX)) {
-    return sanitizeBasicHtml(stored.slice(IDEA_HTML_PREFIX.length));
+    const html = sanitizeDocumentationHtml(stored.slice(IDEA_HTML_PREFIX.length));
+    if (!ideaId) return html;
+    return html.replace(uploadedImage, (_, prefix, imageId) =>
+      prefix + "/api/ideas/" + encodeURIComponent(ideaId) + "/images/" + imageId + '"'
+    );
   }
   const escaped = stored.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   return `<p>${escaped.replace(/\r?\n/g, "<br>")}</p>`;
@@ -35,8 +47,12 @@ export async function ideaAccess(id?: string) {
   if (!user) redirect("/login");
   const admin = ADMIN_ROLES.includes(user.role);
   const mine = { authorId: user.id };
-  const visible: Prisma.IdeaWhereInput = admin ? {} : user.teamId
-    ? { OR: [mine, { teamId: user.teamId }] } : mine;
+  const visible: Prisma.IdeaWhereInput = {
+    AND: [
+      admin ? {} : user.teamId ? { OR: [mine, { teamId: user.teamId }] } : mine,
+      { OR: [{ author: { isActive: true } }, { authorId: null }] },
+    ],
+  };
   const review: Prisma.IdeaWhereInput | null = admin ? {} :
     user.role === "manager" && user.teamId ? { teamId: user.teamId } : null;
   return { user, admin, visible, mine, review };

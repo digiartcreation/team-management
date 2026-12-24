@@ -23,7 +23,7 @@ export default async function WriteIdeaPage({ searchParams }: {
 
   return (
     <DashboardLayout>
-      <div className="docs-page mx-auto grid w-full max-w-4xl grid-cols-1 gap-4 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:p-8">
+      <div className="docs-page mx-auto grid w-full max-w-5xl grid-cols-1 gap-4 px-3 py-3 sm:gap-6 sm:px-6 sm:py-6 lg:p-8">
         <header>
           <BackLink href="/ideas">Back to ideas</BackLink>
           <h1 className="mt-2 text-2xl font-semibold text-slate-950">{idea ? "Edit idea" : "New idea"}</h1>

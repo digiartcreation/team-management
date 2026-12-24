@@ -76,7 +76,6 @@ function plainTextToHtml(text: string) {
   return html.join("");
 }
 
-/** Shared by task and idea descriptions using the compact CKEditor toolbar. */
 export function sanitizeBasicHtml(html: string) {
   return sanitizeHtml(html, TASK_SANITIZE_OPTIONS).trim();
 }

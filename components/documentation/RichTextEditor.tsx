@@ -41,6 +41,7 @@ type RichTextEditorProps = {
   /** The page's saved HTML; empty for a new page. */
   initialData: string;
   onChange: (html: string) => void;
+  onPendingChange?: (pending: boolean) => void;
   /**
    * Whether images can be put in. Off for a client's SOP: its images would be
    * stored with the documentation's, which everyone can open, and a file for
@@ -233,6 +234,7 @@ const BASIC_CONFIG: EditorConfig = {
 export default function RichTextEditor({
   initialData,
   onChange,
+  onPendingChange,
   images = true,
   placeholder,
   label,
@@ -258,6 +260,12 @@ export default function RichTextEditor({
       <CKEditor
         editor={ClassicEditor}
         config={config}
+        onReady={(editor) => {
+          if (!onPendingChange) return;
+          const pending = editor.plugins.get("PendingActions");
+          onPendingChange(pending.hasAny);
+          pending.on("change:hasAny", () => onPendingChange(pending.hasAny));
+        }}
         onChange={(_event, editor) => onChange(editor.getData())}
       />
     </div>
