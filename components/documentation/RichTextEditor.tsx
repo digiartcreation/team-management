@@ -48,6 +48,7 @@ type RichTextEditorProps = {
    */
   images?: boolean;
   placeholder?: string;
+  label?: string;
   /**
    * "basic" for a task's description: bold, italic, underline, lists and
    * links, in a shorter box. What it makes is sanitised by
@@ -234,6 +235,7 @@ export default function RichTextEditor({
   onChange,
   images = true,
   placeholder,
+  label,
   variant = "full",
 }: RichTextEditorProps) {
   // Built once: the editor reads its config when it starts and not after.
@@ -245,9 +247,10 @@ export default function RichTextEditor({
           ? EDITOR_CONFIG
           : TEXT_ONLY_CONFIG),
       initialData,
+      ...(label ? { label } : {}),
       ...(placeholder ? { placeholder } : {}),
     }),
-    [initialData, images, placeholder, variant]
+    [initialData, images, label, placeholder, variant]
   );
 
   return (

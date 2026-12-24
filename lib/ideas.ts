@@ -2,6 +2,19 @@ import { prisma } from "@/lib/prisma";
 import { ADMIN_ROLES } from "@/lib/roles";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
+import { sanitizeBasicHtml } from "@/lib/taskDescription";
+
+// The existing TEXT column also contains plain text, including literal markup.
+// Keep the marker wordless so it doesn't match the board's keyword search.
+export const IDEA_HTML_PREFIX = "<!---->";
+
+export function ideaDescriptionHtml(stored: string) {
+  if (stored.startsWith(IDEA_HTML_PREFIX)) {
+    return sanitizeBasicHtml(stored.slice(IDEA_HTML_PREFIX.length));
+  }
+  const escaped = stored.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  return `<p>${escaped.replace(/\r?\n/g, "<br>")}</p>`;
+}
 
 export const stages = {
   proposed: { label: "Proposed", tone: "bg-purple-50 text-purple-800" },

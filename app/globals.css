@@ -429,3 +429,29 @@
 .docs-page article .doc-content :is(h2, h3, h4) {
   color: #0f172a;
 }
+
+.idea-form .doc-editor.doc-editor-compact .ck-editor__editable {
+  min-height: clamp(13rem, 36svh, 24rem);
+  font-size: 1rem;
+  padding-inline: 1rem;
+}
+
+@media (max-width: 639px) {
+  .idea-form .doc-editor .ck-toolbar .ck-button {
+    min-width: 42px;
+    min-height: 44px;
+  }
+
+  /* CKEditor attaches the floating link controls to the body, outside the form. */
+  body:has(.idea-form) .ck.ck-balloon-panel:has(.ck-link-form, .ck-link-toolbar) {
+    --ck-link-panel-width: min(300px, calc(100vw - 26px));
+    max-width: calc(100vw - 24px);
+    left: 50% !important;
+    transform: translateX(-50%);
+  }
+
+  body:has(.idea-form) .ck.ck-link-form input.ck-input {
+    font-size: 1rem;
+    min-height: 44px;
+  }
+}

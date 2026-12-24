@@ -76,16 +76,18 @@ function plainTextToHtml(text: string) {
   return html.join("");
 }
 
+/** Shared by task and idea descriptions using the compact CKEditor toolbar. */
+export function sanitizeBasicHtml(html: string) {
+  return sanitizeHtml(html, TASK_SANITIZE_OPTIONS).trim();
+}
+
 /** A stored description as safe HTML to show or edit, or null when empty. */
 export function taskDescriptionHtml(stored: string | null | undefined) {
   if (!stored || !stored.trim()) {
     return null;
   }
 
-  const html = sanitizeHtml(
-    isHtml(stored) ? stored : plainTextToHtml(stored),
-    TASK_SANITIZE_OPTIONS
-  ).trim();
+  const html = sanitizeBasicHtml(isHtml(stored) ? stored : plainTextToHtml(stored));
 
   return documentationText(html) ? html : null;
 }

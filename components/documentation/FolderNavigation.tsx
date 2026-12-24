@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { folderPath, folderUrl, type Collection, type Folder } from "@/lib/documentFolders";
 import FormDialog from "@/components/ui/FormDialog";
+import { EntryLabel } from "@/components/ui/ExpandableEntry";
 import { saveFolder, deleteFolder } from "@/app/documentation/actions";
 
 export function Breadcrumbs({ folders, folderId, tab }: {
@@ -52,15 +53,18 @@ export function FolderNavigation({ tab, folders, current }: {
           </FormDialog>
         </div>}
       </div>
-      {!!children.length && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {!!children.length && <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-3 xl:grid-cols-3">
         {children.map(folder => (
           <Link key={folder.id} prefetch={false} href={folderUrl(tab, folder.id)}
-            className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-800 shadow-sm hover:border-purple-300 hover:text-purple-800">
-            <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-6 shrink-0 text-purple-600">
+            className="flex min-w-0 items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm hover:border-purple-300 hover:text-purple-800 md:rounded-xl md:py-4">
+            <span className="contents md:hidden">
+              <EntryLabel name={folder.name} title={folder.name} badge="Folder" />
+            </span>
+            <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="hidden size-6 shrink-0 text-purple-600 md:block">
               <path d="M2 6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>
             </svg>
-            <span className="flex-1 [overflow-wrap:anywhere]">{folder.name}</span>
-            <span aria-hidden className="text-xl font-normal text-slate-400">›</span>
+            <span className="hidden flex-1 [overflow-wrap:anywhere] md:block">{folder.name}</span>
+            <span aria-hidden className="hidden text-xl font-normal text-slate-400 md:block">›</span>
           </Link>
         ))}
       </div>}

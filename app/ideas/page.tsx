@@ -1,38 +1,19 @@
 import Link from "next/link";
 import { getShellSession, preloadShell } from "@/lib/shell";
 import { prisma } from "@/lib/prisma";
-import { ideaAccess, isStage, stages } from "@/lib/ideas";
+import { ideaAccess, ideaDescriptionHtml, isStage, stages } from "@/lib/ideas";
 import { formatOfficeDate } from "@/lib/officeTime";
 import { getPage, getPagination, PAGE_SIZE } from "@/lib/pagination";
 import PaginationControls from "@/components/layout/PaginationControls";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import FormDialog from "@/components/ui/FormDialog";
-import { deleteIdea, reviewIdea, saveIdea } from "./actions";
+import ExpandableEntry from "@/components/ui/ExpandableEntry";
+import IdeaDescription from "./IdeaDescription";
+import { deleteIdea, reviewIdea } from "./actions";
 import { redirect } from "next/navigation";
 
-const field = "min-w-0 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-normal";
-const link = "py-2 text-sm font-medium text-purple-800 hover:underline";
-
-function IdeaForm({ idea, audience }: {
-  idea?: { id: string; title: string; description: string };
-  audience?: string;
-}) {
-  return (
-    <FormDialog title={idea ? "Edit idea" : "New idea"} trigger={idea ? "Edit" : "+ New idea"}
-      submit={idea ? "Save changes" : "Submit idea"} action={saveIdea}
-      className={idea ? link : "shrink-0 rounded-lg bg-slate-950 px-4 py-3 text-sm font-medium text-white hover:bg-slate-800"}>
-      {idea && <input type="hidden" name="id" value={idea.id} />}
-      <label className="grid gap-2 text-sm font-medium">Title
-        <input name="title" maxLength={150} required defaultValue={idea?.title} className={field} placeholder="Give your idea a short title" />
-      </label>
-      <label className="grid gap-2 text-sm font-medium">Description
-        <textarea name="description" rows={6} required maxLength={5000} defaultValue={idea?.description} className={field}
-          placeholder="What could we improve? Describe the change and who it would help." />
-      </label>
-      {!idea && <p className="text-sm text-slate-500">Visible to {audience ? `the ${audience} team and admins` : "you and admins"}.</p>}
-    </FormDialog>
-  );
-}
+const field = "min-h-11 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-base font-normal sm:px-3 sm:text-sm";
+const link = "inline-flex min-h-11 items-center py-2 text-sm font-medium text-purple-800 hover:underline";
 
 export default async function IdeasPage({ searchParams }: {
   searchParams: Promise<{ page?: string; q?: string; status?: string; mine?: string }>;
@@ -64,15 +45,17 @@ export default async function IdeasPage({ searchParams }: {
   const choices = Object.entries(stages).map(([key, stage]) => <option key={key} value={key}>{stage.label}</option>);
   return (
     <DashboardLayout>
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 px-4 py-6 sm:px-6 lg:p-8">
-        <header className="flex items-center justify-between gap-3">
-          <div>
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:p-8">
+        <header className="flex flex-wrap items-center justify-between gap-3 sm:flex-nowrap">
+          <div className="contents sm:block">
             <h1 className="text-2xl font-semibold text-slate-950">Idea board</h1>
-            <p className="mt-1 text-sm text-slate-500">Share suggestions and follow their progress.</p>
+            <p className="text-sm text-slate-500 max-sm:order-last max-sm:w-full sm:mt-1">Share suggestions and follow their progress.</p>
           </div>
-          <IdeaForm audience={user.team?.name} />
+          <Link href="/ideas/write" className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-slate-950 px-4 text-sm font-medium text-white hover:bg-slate-800">
+            + New idea
+          </Link>
         </header>
-        <form className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:flex">
+        <form className="grid grid-cols-2 gap-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:gap-3 sm:p-4 md:flex">
           <input type="search" name="q" aria-label="Search ideas" placeholder="Search ideas or authors" defaultValue={q} className={field + " col-span-2 md:flex-1"} />
           <select name="mine" aria-label="Show ideas" defaultValue={own ? "1" : ""} className={field + " md:w-auto"}>
             <option value="">All ideas</option>
@@ -81,8 +64,8 @@ export default async function IdeasPage({ searchParams }: {
           <select name="status" aria-label="Filter by status" defaultValue={status} className={field + " md:w-auto"}>
             <option value="">All statuses</option>{choices}
           </select>
-          <button className="rounded-lg bg-purple-50 px-5 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-100">Apply</button>
-          <Link href="/ideas" className="self-center text-center text-sm font-medium text-slate-600 hover:underline">Reset</Link>
+          <button className="min-h-11 rounded-lg bg-purple-50 px-5 py-2 text-sm font-semibold text-purple-800 hover:bg-purple-100">Apply</button>
+          <Link href="/ideas" className="inline-flex min-h-11 items-center justify-center text-sm font-medium text-slate-600 hover:underline">Reset</Link>
         </form>
         {!ideas.length && <div className="grid justify-items-center gap-3 rounded-xl border border-dashed border-purple-200 bg-white px-4 py-16 text-center">
           <svg aria-hidden viewBox="0 0 24 24" className="size-12 rounded-xl bg-purple-50 p-2 text-purple-700" stroke="currentColor" strokeWidth="1.7" fill="none" strokeLinecap="round">
@@ -92,37 +75,40 @@ export default async function IdeasPage({ searchParams }: {
           {q || status || own || page > 1 ? <Link className={link} href="/ideas">See all ideas</Link> :
             <p className="text-sm text-slate-500">Use New idea to suggest a change for your team.</p>}
         </div>}
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {ideas.map(idea => {
             const author = user.id === idea.authorId;
             const canReview = review && (admin || idea.teamId === user.teamId);
             const stage = isStage(idea.status) ? stages[idea.status] : stages.proposed;
             return (
-              <article key={idea.id} className="flex min-w-0 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+              <ExpandableEntry key={idea.id} name={idea.author?.name ?? "Former employee"}
+                title={idea.title} badge={stage.label}
+                className="flex min-w-0 flex-col gap-3 p-4 md:h-full md:gap-4 md:rounded-xl md:border md:border-slate-200 md:bg-white md:p-5 md:shadow-sm">
+                <div className="hidden flex-wrap items-center justify-between gap-2 md:flex">
                   <span className={`rounded-full px-3 py-1 text-xs font-semibold ${stage.tone}`}>{stage.label}</span>
                   <span className="text-xs text-slate-500">{formatOfficeDate(idea.createdAt)}</span>
                 </div>
                 <h2 className="break-words text-lg font-semibold leading-snug text-slate-950">{idea.title}</h2>
-                <p className="max-h-64 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{idea.description}</p>
+                <IdeaDescription html={ideaDescriptionHtml(idea.description)} />
                 <p className="mt-auto break-words text-xs text-slate-500">
                   <strong className="font-semibold text-slate-700">{author ? "You" : idea.author?.name ?? "Former employee"}</strong>
                   {idea.team && ` · ${idea.team.name}`}
+                  <span className="md:hidden"> · {formatOfficeDate(idea.createdAt)}</span>
                 </p>
                 {(author || canReview) && <div className="flex flex-wrap gap-x-5 border-t border-slate-100 pt-2">
-                  {author && <IdeaForm idea={idea} />}
+                  {author && <Link href={`/ideas/write?id=${idea.id}`} className={link}>Edit</Link>}
                   {canReview && <FormDialog title="Update status" trigger="Update status" submit="Save status" action={reviewIdea} className={link}>
                     <input type="hidden" name="id" value={idea.id} />
                     <label className="grid gap-2 break-words text-sm font-medium">{idea.title}
                       <select name="status" aria-label="Status" defaultValue={idea.status} className={field}>{choices}</select>
                     </label>
                   </FormDialog>}
-                  {(author || admin) && <FormDialog title="Delete idea?" trigger="Delete" submit="Delete idea" action={deleteIdea} className="ml-auto py-2 text-sm font-medium text-red-700 hover:underline">
+                  {(author || admin) && <FormDialog title="Delete idea?" trigger="Delete" submit="Delete idea" action={deleteIdea} className="ml-auto min-h-11 py-2 text-sm font-medium text-red-700 hover:underline">
                     <input type="hidden" name="id" value={idea.id} />
                     <p className="break-words text-sm">“{idea.title}” will be permanently deleted.</p>
                   </FormDialog>}
                 </div>}
-              </article>
+              </ExpandableEntry>
             );
           })}
         </div>

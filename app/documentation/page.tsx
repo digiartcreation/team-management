@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import PaginationControls from "@/components/layout/PaginationControls";
 import FormDialog from "@/components/ui/FormDialog";
+import ExpandableEntry from "@/components/ui/ExpandableEntry";
 import { FolderDialog, FolderNavigation } from "@/components/documentation/FolderNavigation";
 import { collectionFolders, folderOptions, ownFolders } from "@/lib/documentFolders";
 import ActionMenu from "@/components/ui/ActionMenu";
@@ -124,7 +125,7 @@ export default async function DocumentationListPage({
 
   return (
     <DashboardLayout>
-      <div className="docs-list mx-auto flex w-full max-w-7xl flex-col gap-3 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+      <div className="docs-list mx-auto flex w-full max-w-7xl flex-col gap-4 px-3 py-4 sm:px-6 sm:py-6 md:gap-6 lg:px-8 lg:py-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-xl font-semibold tracking-normal text-slate-950 sm:text-2xl">Documents</h1>
           <div className="flex flex-wrap gap-2">
@@ -170,15 +171,17 @@ export default async function DocumentationListPage({
         </form>
 
         {!q && <FolderNavigation folders={folders} tab={tab} current={current} />}
-        <section className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white shadow-sm">
+        <section className="grid grid-cols-1 gap-4 md:block md:divide-y md:divide-slate-100 md:rounded-xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
           {documents.length === 0 && (
             <div className="p-8 text-center text-sm text-slate-500">
               {q ? "No documents match this search." : current || folders.length ? "No documents at this level." : tabs[tab][1]}
             </div>
           )}
           {documents.map(({ doc, role, href, preview, actions, person, assigned }) => (
-            <article key={doc.id} className="flex min-w-0 items-start gap-3 p-4 sm:gap-4 sm:p-5">
-              <svg aria-hidden className="mt-0.5 hidden size-6 shrink-0 text-slate-400 sm:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
+            <ExpandableEntry key={doc.id} name={doc.createdBy?.name ?? "Former employee"}
+              title={doc.title} badge={visibilityLabels[doc.visibility]}
+              className="flex min-w-0 items-start gap-3 p-4 md:gap-4 md:p-5">
+              <svg aria-hidden className="mt-0.5 hidden size-6 shrink-0 text-slate-400 md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                 <path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8m-8 4h6"/>
               </svg>
               <div className="min-w-0 flex-1">
@@ -186,13 +189,13 @@ export default async function DocumentationListPage({
                 <p className="mt-1 line-clamp-2 break-words text-sm leading-6 text-slate-600">{preview || "Images only"}</p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500">
                   <PermissionBadge role={role} />
-                  <span>{visibilityLabels[doc.visibility]}</span>
+                  <span className="hidden md:inline">{visibilityLabels[doc.visibility]}</span>
                   {role === "Owner" && doc.visibility !== "ONLY_ME" && <span>{doc.visibility === "INTERNAL" ? "Everyone" : `${doc._count.shares} assigned`}</span>}
                   <span>{assigned ? "Assigned by" : "Created by"} {person}</span>
                   <span>Updated {dateFormatter.format(doc.updatedAt)}</span>
                   {role === "Owner" && options.length > 0 && (
                     <FormDialog title="Move document" trigger="Move" action={moveDocument} submit="Move document"
-                      className="py-1 font-semibold text-purple-800 hover:underline">
+                      className="py-1 font-semibold text-purple-800 hover:underline max-md:min-h-11 max-md:text-sm">
                       <input type="hidden" name="id" value={doc.id} />
                       <label className="grid min-w-0 gap-2 text-sm font-medium text-slate-700">Destination
                         <select className="w-full rounded-lg border border-slate-300 px-3 py-2" name="folderId" defaultValue={doc.folderId ?? ""}>
@@ -204,9 +207,12 @@ export default async function DocumentationListPage({
                     </FormDialog>
                   )}
                 </div>
+                <Link href={href} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-purple-800 md:hidden">
+                  Open document &rarr;
+                </Link>
               </div>
               {actions}
-            </article>
+            </ExpandableEntry>
           ))}
         </section>
         {(totalPages > PAGE_SIZE || page > 1) && <PaginationControls
