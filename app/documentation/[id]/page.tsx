@@ -7,7 +7,9 @@ import { getPage } from "@/lib/pagination";
 import DashboardLayout from "@/components/layout/DashboardLayout";
 import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
-import { readableBy, documentRole, internalShares, visibilityLabels } from "@/lib/documentAccess";
+import { Breadcrumbs } from "@/components/documentation/FolderNavigation";
+import { collectionFolders, folderUrl } from "@/lib/documentFolders";
+import { documentGroup, readableBy, documentRole, internalShares, visibilityLabels } from "@/lib/documentAccess";
 import { activeViewer, documentPeople, visibleAssignments } from "@/lib/documentUsers";
 import DocumentAssignments from "@/components/documentation/DocumentAssignments";
 import DocumentBody, { documentBodySelect } from "@/components/documentation/DocumentBody";
@@ -17,9 +19,6 @@ const dateFormatter = new Intl.DateTimeFormat("en", {
   month: "short",
   day: "numeric",
 });
-
-/** How many titles the side index lists before it stops. */
-const INDEX_LIMIT = 200;
 
 type DocumentationViewPageProps = {
   searchParams: Promise<{ workspace?: string; q?: string; tab?: string; page?: string }>;
@@ -46,23 +45,18 @@ export default async function DocumentationViewPage({
   if (!session?.user || !userId) redirect("/login");
   preloadShell(session);
 
-  const [doc, index] = await Promise.all([
-    prisma.documentation.findUnique({
-      where: { id, AND: readableBy(userId) },
-      select: {
-        ...documentBodySelect,
-        createdById: true,
-        visibility: true,
-        shares: visibleAssignments(userId),
-        createdAt: true,
-        createdBy: { select: { name: true } },
-      },
-    }),
-    prisma.documentation.findMany({
-      where: readableBy(userId), orderBy: { title: "asc" }, take: INDEX_LIMIT,
-      select: { id: true, title: true },
-    }),
-  ]);
+  const doc = await prisma.documentation.findUnique({
+    where: { id, AND: readableBy(userId) },
+    select: {
+      ...documentBodySelect,
+      folderId: true,
+      createdById: true,
+      visibility: true,
+      shares: visibleAssignments(userId),
+      createdAt: true,
+      createdBy: { select: { name: true } },
+    },
+  });
 
   if (!doc) notFound();
   const role = documentRole(userId, doc);
@@ -73,10 +67,20 @@ export default async function DocumentationViewPage({
     }));
   }
   const search = typeof query.q === "string" ? query.q.trim() : "";
+  const tab = role === "Owner" ? "mine" : "shared";
+  const inCollection = role === "Owner" || doc.visibility === "INTERNAL" || doc.shares.length > 0;
+  const [folders, index] = inCollection ? await Promise.all([
+    collectionFolders(userId, tab),
+    prisma.documentation.findMany({
+      where: { ...documentGroup(userId, tab), folderId: doc.folderId },
+      orderBy: [{ title: "asc" }, { id: "asc" }],
+      select: { id: true, title: true },
+    }),
+  ]) : [[], []];
+  const position = index.findIndex(item => item.id === doc.id);
   const backHref = search
     ? `/documentation?tab=${query.tab === "shared" ? "shared" : "mine"}&q=${encodeURIComponent(search)}&page=${getPage(query.page)}`
-    : role !== "Owner" && (doc.visibility === "INTERNAL" || doc.shares.length)
-      ? "/documentation?tab=shared" : "/documentation";
+    : `${folderUrl(tab, inCollection ? doc.folderId : null)}&page=${getPage(query.page)}`;
 
   return (
     <DashboardLayout>
@@ -85,15 +89,16 @@ export default async function DocumentationViewPage({
           {search ? "Back to search results" : "Back to Docs"}
         </BackLink>
 
-        <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-          <nav
+        {inCollection && <Breadcrumbs folders={folders} folderId={doc.folderId} tab={tab} />}
+        <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+          {index.length > 0 && <nav
             aria-label="Docs pages"
-            className="hidden self-start rounded-lg border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block"
+            className="min-w-0 self-start rounded-lg border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block"
           >
             <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              Pages
+              {doc.folderId ? "In this folder" : "Documents"}
             </p>
-            <ul className="grid max-h-[70vh] gap-0.5 overflow-y-auto">
+            <ul className="grid max-h-40 gap-0.5 overflow-y-auto lg:max-h-[70vh]">
               {index.map((entry) => (
                 <li key={entry.id}>
                   {/* No prefetch: the index can list hundreds of documents,
@@ -113,9 +118,9 @@ export default async function DocumentationViewPage({
                 </li>
               ))}
             </ul>
-          </nav>
+          </nav>}
 
-          <article className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:p-8">
+          <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 lg:col-start-2 xl:p-12">
             <header className="flex flex-col gap-4">
               <div className="min-w-0">
                 <p className="mb-2 text-xs font-semibold text-purple-700">
@@ -144,9 +149,25 @@ export default async function DocumentationViewPage({
               </div>
             </header>
 
-            <DocumentAssignments doc={doc} role={role} />
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium text-purple-800">Access and sharing</summary>
+              <DocumentAssignments doc={doc} role={role} />
+            </details>
 
-            <DocumentBody doc={doc} />
+            <div className="mt-6 border-t border-slate-100 pt-2">
+              <DocumentBody doc={doc} />
+            </div>
+            {position >= 0 && index.length > 1 && (
+              <nav aria-label="Continue reading" className="mt-10 grid grid-cols-2 gap-4 border-t border-slate-200 pt-5 text-sm">
+                {[index[position - 1], index[position + 1]].map((item, i) => item && (
+                  <Link key={item.id} href={`/documentation/${item.id}?workspace=1`}
+                    className={`min-w-0 break-words font-medium text-purple-800 hover:underline ${i ? "col-start-2 text-right" : ""}`}>
+                    <span className="mb-1 block text-xs text-slate-500">{i ? "Next →" : "← Previous"}</span>
+                    {item.title}
+                  </Link>
+                ))}
+              </nav>
+            )}
           </article>
         </div>
       </div>

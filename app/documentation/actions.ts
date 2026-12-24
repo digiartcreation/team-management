@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { folderUrl, validFolder } from "@/lib/documentFolders";
 import { logActivity } from "@/lib/activity";
 import { internalShares, parseSharing, writableBy } from "@/lib/documentAccess";
 import { accessibleImages, activeViewer } from "@/lib/documentUsers";
@@ -100,6 +101,7 @@ async function pageImages(content: string, userId: string) {
 }
 
 const sharingError = { error: "Check visibility and select active people for private access." };
+const folderError = { error: "Choose a folder from My documents." };
 const imageError = { error: "An embedded image is unavailable. Remove it or upload it again." };
 
 export async function createDocumentation(
@@ -114,6 +116,8 @@ export async function createDocumentation(
   }
 
   const settings = await sharingSettings(formData, sessionUser.id);
+  const folderId = getValue(formData, "folderId") || null;
+  if (!(await validFolder(sessionUser.id, folderId))) return folderError;
   if (!settings) return sharingError;
   const images = await pageImages(page.content, sessionUser.id);
   if (!images) return imageError;
@@ -123,6 +127,7 @@ export async function createDocumentation(
     const created = await prisma.documentation.create({
       data: {
         title: page.title,
+        folderId,
         content: page.content,
         createdById: sessionUser.id,
         visibility: settings.visibility,
@@ -170,6 +175,8 @@ export async function updateDocumentation(
     return { error: "This document changed since you opened it. Copy your edits and reload before saving." };
   }
   const owner = existing.createdById === sessionUser.id;
+  const folderId = getValue(formData, "folderId") || null;
+  if (owner && !(await validFolder(sessionUser.id, folderId))) return folderError;
   const settings = owner ? await sharingSettings(formData, sessionUser.id) : null;
   if (owner && !settings) return sharingError;
   const images = await pageImages(page.content, sessionUser.id);
@@ -182,6 +189,7 @@ export async function updateDocumentation(
         ...page,
         images: { set: images },
         ...(settings && {
+          folderId,
           visibility: settings.visibility,
           shares: { deleteMany: {}, create: settings.shares },
         }),
@@ -210,7 +218,7 @@ export async function deleteDocumentation(id: string) {
 
   const existing = await prisma.documentation.delete({
     where: { id, createdById: sessionUser.id },
-    select: { title: true },
+    select: { title: true, folderId: true },
   });
 
   await logActivity({
@@ -222,5 +230,57 @@ export async function deleteDocumentation(id: string) {
   });
 
   revalidatePath("/documentation");
-  redirect("/documentation");
+  redirect(folderUrl("mine", existing.folderId));
+}
+
+export async function saveFolder(data: FormData) {
+  const { id: ownerId } = await getSessionUser();
+  const id = getValue(data, "id");
+  const name = getValue(data, "name");
+  const parentId = getValue(data, "parentId") || null;
+  if (!name || name.length > 100 || name.includes("/")) return "Use 1–100 characters without a slash.";
+  if (!(await validFolder(ownerId, parentId))) return folderError.error;
+  try {
+    const duplicate = await prisma.documentFolder.findFirst({
+      where: { ownerId, parentId, name, ...(id && { id: { not: id } }) },
+    });
+    if (duplicate) return "This folder name is already in use here.";
+    if (id) {
+      await prisma.documentFolder.update({ where: { id, ownerId, parentId }, data: { name } });
+    } else {
+      await prisma.documentFolder.create({ data: { ownerId, parentId, name } });
+    }
+  } catch {
+    return "Could not save this folder. Check the name and try again.";
+  }
+  revalidatePath("/documentation", "layout");
+}
+
+export async function deleteFolder(data: FormData) {
+  const { id: ownerId } = await getSessionUser();
+  const id = getValue(data, "id");
+  // Keep the emptiness check and delete together so a concurrent move can't
+  // leave a document without its folder.
+  const folder = await prisma.$transaction(async tx => {
+    const current = await tx.documentFolder.findUnique({
+      where: { id, ownerId },
+      select: { parentId: true, _count: { select: { children: true, documents: true } } },
+    });
+    if (!current || current._count.children || current._count.documents) return null;
+    await tx.documentFolder.delete({ where: { id, ownerId } });
+    return current;
+  }, { isolationLevel: "Serializable" });
+  if (!folder) return "Move the documents and remove subfolders before deleting this folder.";
+  revalidatePath("/documentation", "layout");
+  redirect(folderUrl("mine", folder.parentId));
+}
+
+export async function moveDocument(data: FormData) {
+  const { id: createdById } = await getSessionUser();
+  const id = getValue(data, "id");
+  const folderId = getValue(data, "folderId") || null;
+  if (!(await validFolder(createdById, folderId))) return folderError.error;
+  const result = await prisma.documentation.updateMany({ where: { id, createdById }, data: { folderId } });
+  if (!result.count) return "Only the owner can move this document.";
+  revalidatePath("/documentation", "layout");
 }

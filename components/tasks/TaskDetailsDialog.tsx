@@ -1,5 +1,7 @@
 "use client";
 
+import TaskReference from "@/components/tasks/TaskReference";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatDuration } from "@/lib/duration";
@@ -110,6 +112,7 @@ export default function TaskDetailsDialog({
       <div className="flex max-h-[90dvh] flex-col">
         <header className="flex items-start gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
           <div className="min-w-0 flex-1">
+            {task && <TaskReference number={task.number} epic={task.epic} />}
             {task ? (
               <div className="mb-2 flex flex-wrap items-center gap-1.5">
                 <span className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${STATUS_TONE[task.status] ?? STATUS_TONE.pending}`}>
@@ -156,6 +159,7 @@ export default function TaskDetailsDialog({
             <div className="grid gap-6">
               <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-slate-100 bg-slate-50/60 p-4">
                 <Field label="Assigned to">{task.assignee ?? "Unassigned"}</Field>
+                <Field label="Task ID"><span className="select-all break-all font-mono text-xs">{task.id}</span></Field>
                 <Field label="Team">{task.team ?? "No team"}</Field>
                 <Field label="Client / Work">
                   {task.client ?? "Internal"}

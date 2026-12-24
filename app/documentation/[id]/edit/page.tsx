@@ -6,6 +6,7 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import DocumentationForm from "@/components/documentation/DocumentationForm";
 import { updateDocumentation } from "@/app/documentation/actions";
 import { writableBy } from "@/lib/documentAccess";
+import { ownFolders, folderOptions } from "@/lib/documentFolders";
 import { activeViewer, documentPeople } from "@/lib/documentUsers";
 
 type EditDocumentationPageProps = {
@@ -31,6 +32,7 @@ export default async function EditDocumentationPage({
     select: {
       id: true,
       title: true,
+      folderId: true,
       content: true,
       createdById: true,
       visibility: true,
@@ -56,6 +58,8 @@ export default async function EditDocumentationPage({
         </header>
 
         <DocumentationForm
+          folders={owner ? folderOptions(await ownFolders(userId)) : undefined}
+          folderId={owner ? doc.folderId ?? undefined : undefined}
           people={owner ? await documentPeople(userId) : undefined}
           initialVisibility={doc.visibility}
           initialShares={owner ? doc.shares : undefined}

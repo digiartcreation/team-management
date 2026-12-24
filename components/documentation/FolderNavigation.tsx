@@ -1,0 +1,69 @@
+import Link from "next/link";
+import { folderPath, folderUrl, type Collection, type Folder } from "@/lib/documentFolders";
+import FormDialog from "@/components/ui/FormDialog";
+import { saveFolder, deleteFolder } from "@/app/documentation/actions";
+
+export function Breadcrumbs({ folders, folderId, tab }: {
+  folders: Folder[]; folderId: string | null; tab: Collection;
+}) {
+  return (
+    <nav aria-label="Document path" className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-600">
+      <Link href={folderUrl(tab)} className="hover:text-purple-800">{tab === "mine" ? "My documents" : "Shared with me"}</Link>
+      {folderPath(folders, folderId).map(folder => (
+        <span key={folder.id} className="flex min-w-0 items-center gap-2">
+          <span aria-hidden className="text-slate-400">/</span>
+          <Link href={folderUrl(tab, folder.id)} className="text-purple-800 hover:underline [overflow-wrap:anywhere]">{folder.name}</Link>
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+export function FolderDialog({ parentId, folder }: { parentId: string | null; folder?: Folder }) {
+  const label = folder ? "Rename folder" : parentId ? "New subfolder" : "New folder";
+  return (
+    <FormDialog title={label} trigger={folder ? "Rename" : label}
+      className={folder ? "text-sm font-medium text-purple-800 hover:underline" : undefined}
+      submit={folder ? "Save changes" : "Create folder"} action={saveFolder}>
+      <input type="hidden" name="parentId" value={parentId ?? ""} />
+      {folder && <input type="hidden" name="id" value={folder.id} />}
+      <label className="grid gap-2 text-sm font-medium text-slate-700">Folder name
+        <input name="name" defaultValue={folder?.name} maxLength={100} required className="rounded-lg border border-slate-300 px-3 py-2" />
+      </label>
+      <p className="text-sm text-slate-500">People who receive a shared document can see its folder path. Each document keeps its own sharing settings.</p>
+    </FormDialog>
+  );
+}
+
+export function FolderNavigation({ tab, folders, current }: {
+  tab: Collection; folders: Folder[]; current?: Folder;
+}) {
+  const children = folders.filter(f => f.parentId === (current?.id ?? null));
+  return (
+    <section className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumbs tab={tab} folders={folders} folderId={current?.id ?? null} />
+        {current && tab === "mine" && <div className="flex gap-4">
+          <FolderDialog parentId={current.parentId} folder={current} />
+          <FormDialog title="Delete folder?" trigger="Delete folder" submit="Delete folder" action={deleteFolder}
+            className="text-sm font-medium text-red-700 hover:underline">
+            <input type="hidden" name="id" value={current.id} />
+            <p className="break-words text-sm">Delete “{current.name}”? Only empty folders can be deleted.</p>
+          </FormDialog>
+        </div>}
+      </div>
+      {!!children.length && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {children.map(folder => (
+          <Link key={folder.id} prefetch={false} href={folderUrl(tab, folder.id)}
+            className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-800 shadow-sm hover:border-purple-300 hover:text-purple-800">
+            <svg aria-hidden viewBox="0 0 24 24" fill="currentColor" className="size-6 shrink-0 text-purple-600">
+              <path d="M2 6a2 2 0 0 1 2-2h5l2.5 3H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z"/>
+            </svg>
+            <span className="flex-1 [overflow-wrap:anywhere]">{folder.name}</span>
+            <span aria-hidden className="text-xl font-normal text-slate-400">›</span>
+          </Link>
+        ))}
+      </div>}
+    </section>
+  );
+}

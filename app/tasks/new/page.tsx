@@ -8,6 +8,7 @@ import TaskForm from "@/components/tasks/TaskForm";
 import { createTask } from "@/app/tasks/actions";
 import { getTaskClientOptions } from "@/lib/taskClients";
 import { getWatcherOptions } from "@/lib/taskWatchers";
+import { epicOptions } from "@/lib/epics";
 
 /** The dashboards a task can be added from, and where "Back" leads for each. */
 const RETURN_PATHS: Record<string, { href: string; label: string }> = {
@@ -17,7 +18,7 @@ const RETURN_PATHS: Record<string, { href: string; label: string }> = {
 };
 
 type NewTaskPageProps = {
-  searchParams: Promise<{ from?: string }>;
+  searchParams: Promise<{ from?: string; epicId?: string }>;
 };
 
 export default async function NewTaskPage({ searchParams }: NewTaskPageProps) {
@@ -38,7 +39,7 @@ export default async function NewTaskPage({ searchParams }: NewTaskPageProps) {
   const scopedToTeam = !isAdmin;
   const isMember = sessionUser.role !== "admin" && sessionUser.role !== "manager";
 
-  const { from } = await searchParams;
+  const { from, epicId } = await searchParams;
   const back = (from && RETURN_PATHS[from]) || {
     href: "/tasks",
     label: "Back to Tasks",
@@ -50,7 +51,8 @@ export default async function NewTaskPage({ searchParams }: NewTaskPageProps) {
 
   const teamId = scopedToTeam ? currentUser?.teamId ?? "__no_team__" : undefined;
 
-  const [employees, teams, clients, watcherOptions] = await Promise.all([
+  const [epics, employees, teams, clients, watcherOptions] = await Promise.all([
+    epicOptions(sessionUser),
     prisma.user.findMany({
       // An employee without a team can still add a task -- for themselves.
       // Inactive employees are not given new work.
@@ -105,7 +107,10 @@ export default async function NewTaskPage({ searchParams }: NewTaskPageProps) {
               ? sessionUser.id
               : undefined
           }
-          defaultTeamId={scopedToTeam ? currentUser?.teamId ?? undefined : undefined}
+          epics={epics}
+          fixedTeam={scopedToTeam}
+          defaultEpicId={epicId}
+          defaultTeamId={currentUser?.teamId ?? epics.find(e => e.id === epicId)?.teamId ?? undefined}
         />
       </div>
     </DashboardLayout>

@@ -6,6 +6,7 @@ import ClientWorkField, {
   type TaskClientOption,
 } from "@/components/tasks/ClientWorkField";
 import WatchersField from "@/components/tasks/WatchersField";
+import TeamEpicFields from "@/components/tasks/TeamEpicFields";
 import { TASK_STATUS_OPTIONS, allowedNextStatuses } from "@/lib/taskStatus";
 
 /**
@@ -40,7 +41,11 @@ type TaskFormProps = {
   /** Preselected on a new task, e.g. the employee adding it for themselves. */
   defaultAssigneeId?: string;
   defaultTeamId?: string;
+  fixedTeam: boolean;
+  epics: { id: string; name: string; teamId: string | null }[];
+  defaultEpicId?: string;
   task?: {
+    epicId: string | null;
     id: string;
     title: string;
     description: string | null;
@@ -74,6 +79,9 @@ export default function TaskForm({
   returnTo,
   defaultAssigneeId,
   defaultTeamId,
+  epics,
+  fixedTeam,
+  defaultEpicId,
   task,
 }: TaskFormProps) {
   // An existing task only offers the moves it is allowed to make: finished
@@ -130,21 +138,9 @@ export default function TaskForm({
             </select>
           </label>
 
-          <label className="grid gap-2">
-            <span className="text-sm font-medium text-slate-700">Team</span>
-            <select
-              name="teamId"
-              defaultValue={task ? task.teamId ?? "" : defaultTeamId ?? ""}
-              className="rounded-md border border-slate-300 px-3 py-2 text-sm outline-none transition focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
-            >
-              <option value="">No team</option>
-              {teams.map((team) => (
-                <option key={team.id} value={team.id}>
-                  {team.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <TeamEpicFields teams={teams} epics={epics} fixedTeam={fixedTeam}
+            initialTeam={(fixedTeam ? defaultTeamId : task ? task.teamId : defaultTeamId) ?? ""}
+            initialEpic={task?.epicId ?? defaultEpicId ?? ""} />
         </div>
 
         <WatchersField

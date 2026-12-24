@@ -2,7 +2,21 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
-First, run the development server:
+Set `DATABASE_URL` in `.env` to the development MySQL database. For an existing
+database upgrading to task epics, document folders and ideas, apply
+[`prisma/add-epics-folders-ideas.sql`](prisma/add-epics-folders-ideas.sql) once
+before starting the updated app. Existing tasks receive a unique numeric
+reference and keep their original IDs. Existing documents stay at the root.
+
+```bash
+npx prisma db execute --file prisma/add-epics-folders-ideas.sql --schema prisma/schema.prisma
+npx prisma generate
+```
+
+For a new empty development database, use `npx prisma db push` to create
+the entire schema and skip the upgrade script.
+
+Then run the development server:
 
 ```bash
 npm run dev

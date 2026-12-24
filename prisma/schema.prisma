@@ -39,6 +39,9 @@ model User {
   moduleReviews        ModuleReview[]
   pushSubscriptions    PushSubscription[]
   researchDocs         ResearchDocument[]
+  ideas                Idea[]
+  epics                Epic[]
+  documentFolders      DocumentFolder[]
   tasks                Task[]             @relation("AssignedTasks")
   taskWatches          TaskWatcher[]
   taskTimeLogs         TaskTimeLog[]
@@ -64,6 +67,8 @@ model Team {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   tasks       Task[]
+  ideas       Idea[]
+  epics       Epic[]
   members     User[]
 }
 
@@ -175,8 +180,40 @@ model BasePrice {
   @@unique([service, sector, designation])
 }
 
+model Idea {
+  id          String   @id @default(cuid())
+  title       String
+  description String   @db.Text
+  status      String   @default("proposed")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  teamId      String?
+  team        Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+
+  @@index([authorId, updatedAt])
+  @@index([teamId, updatedAt])
+}
+
+model Epic {
+  id          String   @id @default(cuid())
+  name        String
+  createdById String?
+  createdBy   User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  teamId      String?
+  team        Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  tasks       Task[]
+
+  @@unique([teamId, name])
+  @@index([createdById])
+}
+
 model Task {
   id           String   @id @default(cuid())
+  number       Int      @unique @default(autoincrement())
+  epicId       String?
+  epic         Epic?    @relation(fields: [epicId], references: [id], onDelete: SetNull)
   title        String
   /// HTML from the task form's editor (sanitised on save), or plain text on
   /// tasks written before it; see lib/taskDescription.ts. TEXT: no length cap.
@@ -213,6 +250,7 @@ model Task {
   watchers     TaskWatcher[]
 
   @@index([assignedToId], map: "Task_assignedToId_fkey")
+  @@index([epicId])
   @@index([teamId], map: "Task_teamId_fkey")
   @@index([clientId], map: "Task_clientId_fkey")
   /// Board columns and status counts.
@@ -530,7 +568,23 @@ model DocumentationShare {
   @@index([userId])
 }
 
+model DocumentFolder {
+  id        String           @id @default(cuid())
+  name      String
+  ownerId   String
+  owner     User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parentId  String?
+  parent    DocumentFolder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  DocumentFolder[] @relation("FolderTree")
+  documents Documentation[]
+
+  @@unique([ownerId, parentId, name])
+  @@index([parentId])
+}
+
 model Documentation {
+  folderId    String?
+  folder      DocumentFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
   visibility  DocumentVisibility @default(ONLY_ME)
   shares      DocumentationShare[]
   images      DocumentationImage[]
@@ -548,6 +602,7 @@ model Documentation {
   attachment  DocumentationAttachment?
 
   @@index([createdById], map: "Documentation_createdById_fkey")
+  @@index([folderId])
 }
 
 /// The one file a documentation page can carry, of any type: an image or a

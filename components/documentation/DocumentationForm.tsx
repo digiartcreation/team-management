@@ -32,6 +32,8 @@ type DocumentationFormProps = SharingProps & {
   pendingLabel: string;
   /** Where Cancel leads: the page being edited, or the list. */
   cancelHref: string;
+  folders?: { id: string; name: string }[];
+  folderId?: string;
   page?: {
     id: string;
     version: string;
@@ -45,6 +47,8 @@ export default function DocumentationForm({
   submitLabel,
   pendingLabel,
   cancelHref,
+  folders,
+  folderId,
   page,
   ...sharing
 }: DocumentationFormProps) {
@@ -52,6 +56,7 @@ export default function DocumentationForm({
   // Both held here rather than left to the inputs: React resets a form after
   // its action runs, and a rejected save must not wipe what was written.
   const [title, setTitle] = useState(page?.title ?? "");
+  const [location, setLocation] = useState(folderId ?? "");
   const [content, setContent] = useState(page?.content ?? "");
 
   return (
@@ -64,6 +69,13 @@ export default function DocumentationForm({
       <input type="hidden" name="content" value={content} />
 
       <div className="grid gap-5">
+        {folders && <label className="grid min-w-0 gap-2 text-sm font-medium text-slate-700">Folder
+          <select name="folderId" value={location} onChange={e => setLocation(e.target.value)}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2">
+            <option value="">My documents</option>
+            {folders.map(folder => <option key={folder.id} value={folder.id}>{folder.name}</option>)}
+          </select>
+        </label>}
         <label className="grid gap-2">
           <span className="text-sm font-medium text-slate-700">Heading</span>
           <input

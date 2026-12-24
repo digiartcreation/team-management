@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { validateEpic } from "@/lib/epics";
 import { logActivity } from "@/lib/activity";
 import { FILTER_TAGS } from "@/lib/filterOptions";
 import {
@@ -385,6 +386,44 @@ async function validateTaskRelations(
   }
 }
 
+export async function saveEpic(data: FormData) {
+  const viewer = await requireTaskUser();
+  const account = await prisma.user.findUnique({
+    where: { id: viewer.id, isActive: true }, select: { teamId: true },
+  });
+  if (!account) redirect("/login");
+  const id = getValue(data, "id");
+  const editable = viewer.role === "admin" ? {} :
+    viewer.role === "manager" && account.teamId ? { teamId: account.teamId } :
+    { teamId: account.teamId, createdById: viewer.id };
+  const current = id ? await prisma.epic.findFirst({ where: { id, ...editable } }) : null;
+  if (id && !current) return "You cannot manage this epic.";
+  if (current && getValue(data, "remove")) {
+    const removed = await prisma.epic.deleteMany({ where: { id, ...editable, tasks: { none: {} } } });
+    if (!removed.count) return "Move all tasks out of the epic before deleting it.";
+    revalidatePath("/tasks");
+    redirect("/tasks");
+  }
+  const name = getValue(data, "name");
+  const teamId = current ? current.teamId : viewer.role === "admin" ? getValue(data, "teamId") || null : account.teamId;
+  if (!name || name.length > 100) return "Enter an epic name of up to 100 characters.";
+  if (viewer.role === "manager" && !teamId) return "Join a team before creating an epic.";
+  try {
+    const existing = await prisma.epic.findFirst({
+      where: { teamId, name, ...(id && { id: { not: id } }), ...(!teamId && { createdById: viewer.id }) },
+    });
+    if (existing) return "An epic with this name already exists.";
+    if (current) {
+      await prisma.epic.update({ where: { id, ...editable }, data: { name } });
+    } else {
+      await prisma.epic.create({ data: { name, teamId, createdById: viewer.id } });
+    }
+  } catch {
+    return "Could not save the epic. Check the team and name and try again.";
+  }
+  revalidatePath("/tasks");
+}
+
 export async function createTask(formData: FormData) {
   const sessionUser = await requireTaskUser();
   const isMember = sessionUser.role !== "admin" && sessionUser.role !== "manager";
@@ -425,6 +464,7 @@ export async function createTask(formData: FormData) {
   }
 
   await validateTaskRelations(assignedToId, teamId, managerTeamId);
+  const epicId = await validateEpic(sessionUser, teamId, getValue(formData, "epicId") || null);
   const { clientId, clientWork } = await resolveClientMapping(
     requestedClientId,
     requestedClientWork
@@ -443,6 +483,7 @@ export async function createTask(formData: FormData) {
   try {
     const task = await prisma.task.create({
       data: {
+        epicId,
         title,
         description,
         assignedToId,
@@ -516,6 +557,7 @@ export async function updateTask(formData: FormData) {
   }
 
   await validateTaskRelations(assignedToId, teamId, managerTeamId, id);
+  const epicId = await validateEpic(sessionUser, teamId, getValue(formData, "epicId") || null);
   const { clientId, clientWork } = await resolveClientMapping(
     requestedClientId,
     requestedClientWork
@@ -577,6 +619,7 @@ export async function updateTask(formData: FormData) {
     const update = prisma.task.update({
       where: { id },
       data: {
+        epicId,
         title,
         description,
         assignedToId,

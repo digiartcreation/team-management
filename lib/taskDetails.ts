@@ -8,6 +8,8 @@ import { formatReopenCause, formatTaskStatus } from "@/lib/taskStatus";
 
 /** Everything the task details dialog shows, ready to render. */
 export type TaskDetails = {
+  number: number;
+  epic: string | null;
   id: string;
   title: string;
   /** Sanitised HTML, or null when the task has no description. */
@@ -72,6 +74,7 @@ export async function loadTaskDetails(
     prisma.task.findUnique({
       where: { id: taskId },
       include: {
+        epic: { select: { name: true } },
         assignedTo: { select: { name: true } },
         team: { select: { name: true } },
         client: { select: { name: true } },
@@ -124,6 +127,8 @@ export async function loadTaskDetails(
 
   return {
     id: task.id,
+    number: task.number,
+    epic: task.epic?.name ?? null,
     title: task.title,
     descriptionHtml: taskDescriptionHtml(task.description),
     status: task.status,

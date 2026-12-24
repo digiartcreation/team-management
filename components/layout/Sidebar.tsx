@@ -23,6 +23,7 @@ function getNavItems(role?: string, isSuperAdmin = false) {
       { label: "Attendance", href: "/attendance" },
       { label: "Daily Updates", href: "/updates" },
       { label: "Docs", href: "/documentation" },
+      { label: "Idea", href: "/ideas" },
       { label: "Learnings", href: "/learnings" },
       { label: "AI Tools", href: "/tools" },
       { label: "Feedback Center", href: "/feedback/submissions" },
@@ -41,6 +42,7 @@ function getNavItems(role?: string, isSuperAdmin = false) {
       { label: "Attendance", href: "/attendance" },
       { label: "Daily Updates", href: "/updates" },
       { label: "Docs", href: "/documentation" },
+      { label: "Idea", href: "/ideas" },
       { label: "Learnings", href: "/learnings" },
       { label: "AI Tools", href: "/tools" },
       { label: "Feedback Center", href: "/feedback/submissions" },
@@ -78,11 +80,12 @@ function getNavItems(role?: string, isSuperAdmin = false) {
     );
   }
 
-  // Sixth, seventh and eighth in the menu, for admins and super admins alike.
+  // Grouped together in the menu, for admins and super admins alike.
   adminItems.splice(
     5,
     0,
     { label: "Docs", href: "/documentation" },
+    { label: "Idea", href: "/ideas" },
     { label: "Services Count", href: "/services-count" },
     { label: "Calendar", href: "/calendar" }
   );

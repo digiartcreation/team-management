@@ -417,3 +417,15 @@
     min-height: clamp(12rem, 35svh, 20rem);
   }
 }
+
+.docs-page article .ck-content.doc-content {
+  max-width: 76ch;
+  margin-inline: auto;
+  font-size: 1rem;
+  line-height: 1.8;
+  color: #334155;
+}
+
+.docs-page article .doc-content :is(h2, h3, h4) {
+  color: #0f172a;
+}

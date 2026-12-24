@@ -26,6 +26,8 @@ export type BoardStatus = (typeof BOARD_COLUMNS)[number];
 const COLUMN_CARD_LIMIT = 25;
 
 export type BoardCard = {
+  number: number;
+  epic: string | null;
   id: string;
   title: string;
   priority: string;
@@ -129,6 +131,8 @@ export async function loadTaskBoard(
 }
 
 const BOARD_CARD_SELECT = {
+  number: true,
+  epic: { select: { name: true } },
   id: true,
   title: true,
   status: true,
@@ -178,6 +182,8 @@ async function loadCardTimes(ids: string[]) {
 function toBoardCard(task: BoardTask, time?: CardTime): BoardCard {
   return {
     id: task.id,
+    number: task.number,
+    epic: task.epic?.name ?? null,
     title: task.title,
     priority: task.priority,
     clientName: task.client?.name ?? null,

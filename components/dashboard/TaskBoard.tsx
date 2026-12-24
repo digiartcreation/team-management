@@ -1,5 +1,7 @@
 "use client";
 
+import TaskReference from "@/components/tasks/TaskReference";
+
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
@@ -194,6 +196,7 @@ function Card({
             type="button"
             className="text-left md:transition md:hover:text-[#770FC2] md:hover:underline"
           >
+            <TaskReference number={card.number} epic={card.epic} />
             {card.title}
           </button>
         </h3>

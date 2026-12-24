@@ -8,6 +8,7 @@ import TaskForm from "@/components/tasks/TaskForm";
 import { updateTask } from "@/app/tasks/actions";
 import { getTaskClientOptions } from "@/lib/taskClients";
 import { getWatcherOptions } from "@/lib/taskWatchers";
+import { epicOptions } from "@/lib/epics";
 
 type EditTaskPageProps = {
   params: Promise<{
@@ -50,6 +51,8 @@ export default async function EditTaskPage({ params }: EditTaskPageProps) {
       select: {
         id: true,
         title: true,
+        number: true,
+        epicId: true,
         description: true,
         assignedToId: true,
         teamId: true,
@@ -101,7 +104,8 @@ export default async function EditTaskPage({ params }: EditTaskPageProps) {
 
   const watcherIds = task.watchers.map((watcher) => watcher.userId);
   // Need the task itself, so they cannot join the Promise.all above.
-  const [clients, watcherOptions] = await Promise.all([
+  const [epics, clients, watcherOptions] = await Promise.all([
+    epicOptions(sessionUser),
     getTaskClientOptions(task.clientId),
     getWatcherOptions(watcherIds),
   ]);
@@ -114,7 +118,7 @@ export default async function EditTaskPage({ params }: EditTaskPageProps) {
             Back to Tasks
           </BackLink>
           <h1 className="mt-3 text-2xl font-semibold tracking-normal text-slate-950">
-            Edit Task
+            Edit Task · TASK-{task.number}
           </h1>
         </header>
 
@@ -124,6 +128,9 @@ export default async function EditTaskPage({ params }: EditTaskPageProps) {
           pendingLabel="Updating Task..."
           employees={employees}
           teams={teams}
+          epics={epics}
+          fixedTeam={scopedToTeam}
+          defaultTeamId={currentUser?.teamId ?? undefined}
           watcherOptions={watcherOptions}
           clients={clients}
           task={{

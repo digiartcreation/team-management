@@ -12,6 +12,10 @@ import {
   getTeamOptions,
 } from "@/lib/filterOptions";
 import DashboardLayout from "@/components/layout/DashboardLayout";
+import FormDialog from "@/components/ui/FormDialog";
+import TaskReference from "@/components/tasks/TaskReference";
+import { epicOptions } from "@/lib/epics";
+import { saveEpic } from "./actions";
 import DeleteTaskButton from "@/components/tasks/DeleteTaskButton";
 import { TaskDetailsButton } from "@/components/tasks/TaskDetailsDialog";
 import TaskStatusControl from "@/components/tasks/TaskStatusControl";
@@ -56,6 +60,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 type TasksPageProps = {
   searchParams: Promise<{
     status?: string;
+    epicId?: string;
+    q?: string;
     priority?: string;
     teamId?: string;
     assignedToId?: string;
@@ -70,6 +76,7 @@ type TasksPageProps = {
 };
 
 const taskInclude = {
+  epic: { select: { name: true } },
   assignedTo: {
     select: {
       name: true,
@@ -363,6 +370,17 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
     where.teamId = managerTeamId;
   }
 
+  const query = typeof filters.q === "string" ? filters.q.trim() : "";
+  const number = /^(?:TASK-?|#)?(\d{1,10})$/i.exec(query)?.[1];
+  if (query) {
+    where.OR = [
+      { title: { contains: query } }, { id: query },
+      ...(number && Number(number) <= 2147483647 ? [{ number: Number(number) }] : []),
+    ];
+  }
+  const epicId = typeof filters.epicId === "string" ? filters.epicId : "";
+  if (epicId) where.epicId = epicId === "none" ? null : epicId;
+
   if (isTaskStatus(filters.status)) {
     where.status = filters.status;
   }
@@ -425,7 +443,8 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
   // An inactive employee's tasks are hidden until they are made active again.
   const shownWhere = visibleTasks(where);
 
-  const [tasks, totalTasks, employees, teams, clientOptions] = await Promise.all([
+  const [epics, tasks, totalTasks, employees, teams, clientOptions, done] = await Promise.all([
+    epicOptions(sessionUser),
     prisma.task.findMany({
       where: shownWhere,
       ...getPagination(page),
@@ -470,9 +489,15 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
       : getTeamOptions(),
     // Every client, not just active ones, so older mappings stay filterable.
     getClientOptions(),
+    epicId && epicId !== "none" ? prisma.task.count({
+      where: { AND: [shownWhere, { status: { in: ["completed", "closed"] } }] },
+    }) : 0,
   ]);
+  const selectedEpic = epics.find(epic => epic.id === epicId);
   const actionRights = { today, canEditTasks, canDeleteTasks, isMember };
   const activeFilters = [
+    query,
+    epicId,
     filters.status,
     filters.priority,
     filters.teamId,
@@ -488,23 +513,41 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-medium uppercase tracking-normal text-slate-500">
-              Tasks
-            </p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-normal text-slate-950">
-              Task Management
-            </h1>
+            <h1 className="text-2xl font-semibold text-slate-950">Tasks</h1>
+            <p className="mt-1 text-sm text-slate-500">{totalTasks} {totalTasks === 1 ? "task" : "tasks"} · {epics.length} {epics.length === 1 ? "epic" : "epics"} available</p>
           </div>
           {/* Everyone can add a task; editing other people's stays with managers. */}
-          <Link
-            href="/tasks/new"
-            className="inline-flex items-center justify-center rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-          >
-            Add Task
-          </Link>
+          <div className="flex gap-2 max-sm:*:flex-1">
+            <FormDialog action={saveEpic} title="New epic" trigger="New epic" submit="Create epic">
+              <label className="grid gap-2 text-sm font-medium">Epic name
+                <input name="name" required maxLength={100} placeholder="e.g. Website launch" className="rounded-lg border border-slate-300 px-3 py-2" />
+              </label>
+              {sessionUser.role === "admin" && <label className="grid gap-2 text-sm font-medium">Team
+                <select name="teamId" defaultValue={filters.teamId} className="rounded-lg border border-slate-300 px-3 py-2">
+                  <option value="">No team</option>
+                  {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
+                </select>
+              </label>}
+              <p className="text-sm text-slate-500">Group related tasks under one goal. Select this epic when creating or editing a task for the same team.</p>
+            </FormDialog>
+            <Link href={selectedEpic ? `/tasks/new?epicId=${selectedEpic.id}` : "/tasks/new"}
+              className="inline-flex items-center justify-center rounded-lg bg-slate-950 px-4 py-2.5 text-sm font-medium text-white hover:bg-slate-800">
+              + Add Task
+            </Link>
+          </div>
         </header>
 
-        <form className="grid gap-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4">
+        <form className="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm md:grid-cols-4 [&_label]:min-w-0 [&_select]:w-full">
+          <input aria-label="Search tasks by title or ID" type="search" name="q" defaultValue={query}
+            placeholder="Search by title or task ID" className="min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm md:col-span-2" />
+          <select name="epicId" aria-label="Filter by epic" defaultValue={epicId}
+            className="min-w-0 rounded-lg border border-slate-300 px-3 py-2.5 text-sm md:col-span-2">
+            <option value="">All epics</option>
+            <option value="none">No epic</option>
+            {epics.map(epic => <option key={epic.id} value={epic.id}>
+              {epic.name}{sessionUser.role === "admin" ? ` · ${epic.team?.name ?? "No team"}` : ""}
+            </option>)}
+          </select>
           <MobileFilters active={activeFilters}>
             <label className="grid gap-2">
               <span className="text-xs font-medium uppercase tracking-normal text-slate-500">
@@ -645,26 +688,52 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
                 className="rounded-md border border-slate-300 px-3 py-2 text-sm"
               />
             </label>
-
-            <div className="flex gap-3 md:col-span-4 md:justify-end">
-              {/* A plain link, a full page load like Apply: in production a
-                  client-side hop that only changes the query string sometimes
-                  never finishes, leaving the old filters on screen. */}
-              <a
-                href="/tasks"
-                className="inline-flex items-center justify-center rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-              >
-                Reset
-              </a>
-              <button
-                type="submit"
-                className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-              >
-                Apply Filters
-              </button>
-            </div>
           </MobileFilters>
+          <div className="flex gap-3 md:col-span-4 md:justify-end">
+            {/* A plain link, a full page load like Apply: in production a
+                client-side hop that only changes the query string sometimes
+                never finishes, leaving the old filters on screen. */}
+            <a
+              href="/tasks"
+              className="inline-flex items-center justify-center rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            >
+              Reset
+            </a>
+            <button
+              type="submit"
+              className="rounded-md bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+            >
+              Apply Filters
+            </button>
+          </div>
         </form>
+
+        {selectedEpic && (
+          <section className="rounded-xl border border-purple-200 bg-purple-50/60 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="break-all font-semibold text-purple-900">{selectedEpic.name}</h2>
+              <span className="text-sm text-purple-800">{done} of {totalTasks} matching tasks finished</span>
+            </div>
+            <progress aria-label="Epic progress" value={done} max={totalTasks || 1} className="mt-3 block h-2 w-full accent-purple-700" />
+            {(!isMember || selectedEpic.createdById === sessionUser.id) && (
+              <div className="mt-3 flex gap-4">
+                <FormDialog action={saveEpic} title="Rename epic" trigger="Rename" submit="Save changes"
+                  className="text-sm font-medium text-purple-800 hover:underline">
+                  <input name="id" type="hidden" value={selectedEpic.id} />
+                  <label className="grid gap-2 text-sm font-medium">Epic name
+                    <input name="name" defaultValue={selectedEpic.name} required maxLength={100} className="rounded-lg border border-slate-300 px-3 py-2" />
+                  </label>
+                </FormDialog>
+                <FormDialog action={saveEpic} title="Delete epic?" trigger="Delete epic" submit="Delete epic"
+                  className="text-sm font-medium text-red-700 hover:underline">
+                  <input name="id" type="hidden" value={selectedEpic.id} />
+                  <input name="remove" type="hidden" value="1" />
+                  <p className="break-words text-sm">Delete “{selectedEpic.name}”? Only empty epics can be deleted.</p>
+                </FormDialog>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Phones get cards, the list below; the table is for wider screens.
             With nothing to list, the table's empty message shows on both. */}
@@ -706,7 +775,8 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
                 <tbody className="divide-y divide-slate-200">
                   {tasks.map((task) => (
                     <tr key={task.id} className="hover:bg-slate-50">
-                      <td className="px-4 py-4">
+                      <td className="min-w-48 px-4 py-4 [overflow-wrap:anywhere]">
+                        <TaskReference number={task.number} epic={task.epic?.name} />
                         {/* The title opens the full task, description and
                             all; the list itself stays short. */}
                         <TaskDetailsButton
@@ -768,7 +838,7 @@ export default async function TasksPage({ searchParams }: TasksPageProps) {
             {tasks.map((task) => (
               <MobileCard
                 key={task.id}
-                title={task.title}
+                title={<><TaskReference number={task.number} epic={task.epic?.name} />{task.title}</>}
                 subtitle={`${task.assignedTo?.name ?? "Unassigned"} · ${
                   task.client?.name ?? "Internal"
                 }`}
