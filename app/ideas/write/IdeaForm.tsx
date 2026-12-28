@@ -35,7 +35,7 @@ export default function IdeaForm({ id, initialTitle, initialDescription }: {
           <span className="text-xs text-slate-500">Up to 5,000 characters</span>
         </div>
         <input type="hidden" name="description" value={description} />
-        <RichTextEditor variant="basic" label="Idea description" initialData={initialDescription}
+        <RichTextEditor label="Idea description" initialData={initialDescription}
           onChange={setDescription} placeholder="Describe your idea…" />
       </div>
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
