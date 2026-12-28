@@ -7,7 +7,7 @@ import { sendPushAfterResponse } from "@/lib/pushNotifications";
 // (tasks, updates, learnings, tools, feedback, attendance, calendar) no longer
 // create notifications, and the ones they created before stay hidden; the
 // rows are kept, not deleted.
-const visibleNotificationTypes = ["ANNOUNCEMENT"];
+const visibleNotificationTypes = ["ANNOUNCEMENT", "IDEA"];
 
 export function getVisibleNotificationWhere(
   userId: string,

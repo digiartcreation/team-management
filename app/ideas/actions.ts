@@ -3,7 +3,7 @@
 import { auth } from "@/auth";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { IDEA_HTML_PREFIX, ideaAccess, ideaImageIds, isStage } from "@/lib/ideas";
+import { IDEA_HTML_PREFIX, ideaAccess, ideaImageIds } from "@/lib/ideas";
 import { documentationText, sanitizeDocumentationHtml } from "@/lib/documentation";
 import { redirect } from "next/navigation";
 
@@ -39,13 +39,52 @@ export async function saveIdea(_previous: string, data: FormData): Promise<strin
   redirect("/ideas");
 }
 
-export async function reviewIdea(data: FormData) {
-  const { review } = await ideaAccess((await auth())?.user?.id);
-  const status = value(data, "status");
-  if (!review || !isStage(status)) return "Choose an available status.";
-  const result = await prisma.idea.updateMany({ where: { id: value(data, "id"), ...review }, data: { status } });
-  if (!result.count) return "This idea is no longer available for review.";
+export async function decideIdea(data: FormData) {
+  const { user, admin, review } = await ideaAccess((await auth())?.user?.id);
+  if (!review) return "Only a team manager or admin can decide on ideas.";
+  const id = value(data, "id");
+  const decision = value(data, "decision");
+  const note = value(data, "note");
+  const idea = await prisma.idea.findFirst({ where: { id, ...review } });
+  if (!idea || idea.status !== "proposed") return "This idea is no longer pending.";
+  if (decision === "declined") {
+    if (!note) return "Add a reason before declining this idea.";
+    await prisma.idea.update({ where: { id }, data: { status: "declined", decisionNote: note } });
+  } else if (decision === "accepted") {
+    const assignedToId = value(data, "assignedToId");
+    const epicId = value(data, "epicId") || null;
+    if (!assignedToId) return "Choose who will own the implementation task.";
+    const assignee = await prisma.user.findFirst({
+      where: { id: assignedToId, isActive: true, ...(admin ? {} : { teamId: user.teamId }) },
+      select: { id: true },
+    });
+    if (!assignee) return "Choose an active employee from this team.";
+    if (epicId) {
+      const epic = await prisma.epic.findFirst({
+        where: { id: epicId, ...(admin ? {} : { OR: [{ createdById: user.id }, { assignees: { some: { userId: user.id } } }] }) },
+        select: { id: true },
+      });
+      if (!epic) return "Choose an Epic available to you.";
+    }
+    await prisma.$transaction(async tx => {
+      const task = await tx.task.create({ data: {
+        title: idea.title,
+        description: note || `Created from idea: ${idea.title}`,
+        assignedToId,
+        teamId: idea.teamId,
+        epicId,
+      }, select: { id: true } });
+      await tx.idea.update({ where: { id }, data: { status: "accepted", decisionNote: note || null, taskId: task.id } });
+      if (idea.authorId) await tx.notification.create({ data: {
+        userId: idea.authorId, title: "Your idea was accepted", message: `${idea.title} was accepted and assigned for implementation.`, type: "IDEA", important: true,
+      } });
+    });
+  } else return "Choose Accept or Decline.";
+  if (decision === "declined" && idea.authorId) await prisma.notification.create({ data: {
+    userId: idea.authorId, title: "Your idea was declined", message: `${idea.title}: ${note}`, type: "IDEA", important: true,
+  } });
   revalidatePath("/ideas");
+  revalidatePath("/tasks");
 }
 
 export async function deleteIdea(data: FormData) {

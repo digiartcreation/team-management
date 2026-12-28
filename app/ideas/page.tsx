@@ -9,8 +9,10 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import FormDialog from "@/components/ui/FormDialog";
 import ExpandableEntry from "@/components/ui/ExpandableEntry";
 import IdeaDescription from "./IdeaDescription";
-import { deleteIdea, reviewIdea } from "./actions";
+import { deleteIdea } from "./actions";
 import { redirect } from "next/navigation";
+import { epicOptions } from "@/lib/epics";
+import { decideIdea } from "./actions";
 
 const field = "min-h-11 min-w-0 w-full rounded-lg border border-slate-300 bg-white px-2 py-2 text-base font-normal sm:px-3 sm:text-sm";
 const link = "inline-flex min-h-11 items-center py-2 text-sm font-medium text-purple-800 hover:underline";
@@ -35,12 +37,14 @@ export default async function IdeasPage({ searchParams }: {
       ...(q ? [{ OR: [{ title: { contains: q } }, { description: { contains: q } }, { author: { name: { contains: q } } }] }] : []),
     ],
   };
-  const [ideas, total] = await Promise.all([
+  const [ideas, total, employees, epics] = await Promise.all([
     prisma.idea.findMany({
       where, ...getPagination(page), orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-      include: { author: { select: { name: true } }, team: { select: { name: true } } },
+      include: { author: { select: { name: true } }, team: { select: { name: true } }, task: { select: { id: true, number: true, title: true, assignedTo: { select: { name: true } }, epic: { select: { name: true } } } } },
     }),
     prisma.idea.count({ where }),
+    review ? prisma.user.findMany({ where: { isActive: true, ...(admin ? {} : { teamId: user.teamId }) }, orderBy: { name: "asc" }, select: { id: true, name: true } }) : Promise.resolve([]),
+    review ? epicOptions({ id: user.id, role: user.role }) : Promise.resolve([]),
   ]);
   const choices = Object.entries(stages).map(([key, stage]) => <option key={key} value={key}>{stage.label}</option>);
   return (
@@ -89,7 +93,9 @@ export default async function IdeasPage({ searchParams }: {
                   <span className="text-xs text-slate-500">{formatOfficeDate(idea.createdAt)}</span>
                 </div>
                 <h2 className="break-words text-lg font-semibold leading-snug text-slate-950">{idea.title}</h2>
-                <IdeaDescription html={ideaDescriptionHtml(idea.description)} />
+                <IdeaDescription html={ideaDescriptionHtml(idea.description, idea.id)} />
+                {idea.decisionNote && <p className="rounded-lg bg-slate-50 p-3 text-sm text-slate-700"><strong>Decision note:</strong> {idea.decisionNote}</p>}
+                {idea.task && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Implementation: <Link className="font-semibold underline" href={`/tasks/${idea.task.id}/edit`}>Task #{idea.task.number}: {idea.task.title}</Link> · Owner: {idea.task.assignedTo?.name ?? "Unassigned"}{idea.task.epic && <> · Epic: {idea.task.epic.name}</>}</p>}
                 <p className="mt-auto break-words text-xs text-slate-500">
                   <strong className="font-semibold text-slate-700">{author ? "You" : idea.author?.name ?? "Former employee"}</strong>
                   {idea.team && ` · ${idea.team.name}`}
@@ -97,11 +103,16 @@ export default async function IdeasPage({ searchParams }: {
                 </p>
                 {(author || canReview) && <div className="flex flex-wrap gap-x-5 border-t border-slate-100 pt-2">
                   {author && <Link href={`/ideas/write?id=${idea.id}`} className={link}>Edit</Link>}
-                  {canReview && <FormDialog title="Update status" trigger="Update status" submit="Save status" action={reviewIdea} className={link}>
-                    <input type="hidden" name="id" value={idea.id} />
-                    <label className="grid gap-2 break-words text-sm font-medium">{idea.title}
-                      <select name="status" aria-label="Status" defaultValue={idea.status} className={field}>{choices}</select>
-                    </label>
+                  {canReview && idea.status === "proposed" && <FormDialog title="Accept idea and assign work" trigger="Accept" submit="Accept and create task" action={decideIdea} className={link}>
+                    <input type="hidden" name="id" value={idea.id} /><input type="hidden" name="decision" value="accepted" />
+                    <p className="text-sm text-slate-600">Accepting creates an implementation task linked to this idea.</p>
+                    <label className="grid gap-2 text-sm font-medium">Task owner<select required name="assignedToId" className={field}><option value="">Choose an employee</option>{employees.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
+                    <label className="grid gap-2 text-sm font-medium">Epic (optional)<select name="epicId" className={field}><option value="">No Epic</option>{epics.map(epic => <option key={epic.id} value={epic.id}>{epic.name}</option>)}</select></label>
+                    <label className="grid gap-2 text-sm font-medium">Response to submitter<textarea name="note" maxLength={2000} rows={3} className={field} placeholder="Optional note" /></label>
+                  </FormDialog>}
+                  {canReview && idea.status === "proposed" && <FormDialog title="Decline idea" trigger="Decline" submit="Decline idea" action={decideIdea} className="inline-flex min-h-11 items-center text-sm font-medium text-rose-700 hover:underline">
+                    <input type="hidden" name="id" value={idea.id} /><input type="hidden" name="decision" value="declined" />
+                    <label className="grid gap-2 text-sm font-medium">Reason for declining<textarea name="note" required maxLength={2000} rows={4} className={field} placeholder="Explain the decision to the submitter" /></label>
                   </FormDialog>}
                   {(author || admin) && <FormDialog title="Delete idea?" trigger="Delete" submit="Delete idea" action={deleteIdea} className="ml-auto min-h-11 py-2 text-sm font-medium text-red-700 hover:underline">
                     <input type="hidden" name="id" value={idea.id} />

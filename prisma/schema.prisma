@@ -191,6 +191,9 @@ model Idea {
   author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
   teamId      String?
   team        Team?    @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  decisionNote String? @db.Text
+  taskId      String?  @unique
+  task        Task?    @relation(fields: [taskId], references: [id], onDelete: SetNull)
 
   @@index([authorId, updatedAt])
   @@index([teamId, updatedAt])
@@ -256,6 +259,7 @@ model Task {
   timeLogs     TaskTimeLog[]
   reopens      TaskReopen[]
   watchers     TaskWatcher[]
+  idea         Idea?
 
   @@index([assignedToId], map: "Task_assignedToId_fkey")
   @@index([epicId])
