@@ -181,10 +181,10 @@ export default async function DocumentationListPage({
         <div className="min-w-0">
         {!q && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <Breadcrumbs folders={folders} folderId={folderId} tab={tab} />
-          {current && tab === "mine" && <div className="flex items-center gap-4">
+          {current && tab === "mine" && <div className="flex w-full items-center gap-2 sm:w-auto">
             <FolderDialog parentId={current.parentId} folder={current} />
             <FormDialog title="Delete folder?" trigger="Delete folder" submit="Delete folder" action={deleteFolder}
-              className="text-sm font-medium text-red-700 hover:underline">
+              className="inline-flex min-h-10 items-center rounded-lg border border-red-100 bg-white px-3 text-sm font-semibold text-red-700 shadow-sm hover:border-red-200 hover:bg-red-50">
               <input type="hidden" name="id" value={current.id} />
               <p className="break-words text-sm">Delete &ldquo;{current.name}&rdquo;? Only empty folders can be deleted.</p>
             </FormDialog>
@@ -199,14 +199,14 @@ export default async function DocumentationListPage({
           {documents.map(({ doc, role, href, preview, actions, person, assigned }) => (
             <ExpandableEntry key={doc.id} name={doc.createdBy?.name ?? "Former employee"}
               title={doc.title} badge={visibilityLabels[doc.visibility]}
-              className="flex min-w-0 items-start gap-3 p-4 md:gap-4 md:p-5">
+              className="flex min-w-0 items-start gap-3 p-3 sm:p-4 md:gap-4 md:p-5">
               <svg aria-hidden className="mt-0.5 hidden size-6 shrink-0 text-slate-400 md:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round">
                 <path d="M14 3H5v18h14V8zM14 3v5h5M8 12h8m-8 4h6"/>
               </svg>
               <div className="min-w-0 flex-1">
-                <Link href={href} className="font-semibold text-slate-950 hover:text-purple-800 [overflow-wrap:anywhere]">{doc.title}</Link>
-                <p className="mt-1 line-clamp-2 break-words text-sm leading-6 text-slate-600">{preview || "Images only"}</p>
-                <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500">
+                <Link href={href} className="hidden font-semibold text-slate-950 hover:text-purple-800 [overflow-wrap:anywhere] md:inline">{doc.title}</Link>
+                <p className="mt-0 line-clamp-2 break-words text-sm leading-6 text-slate-600 md:mt-1">{preview || "Images only"}</p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 sm:mt-3 sm:gap-y-2">
                   <PermissionBadge role={role} />
                   <span className="hidden md:inline">{visibilityLabels[doc.visibility]}</span>
                   {role === "Owner" && doc.visibility !== "ONLY_ME" && <span>{doc.visibility === "INTERNAL" ? "Everyone" : `${doc._count.shares} assigned`}</span>}
@@ -226,7 +226,7 @@ export default async function DocumentationListPage({
                     </FormDialog>
                   )}
                 </div>
-                <Link href={href} className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-purple-800 md:hidden">
+                <Link href={href} className="mt-1 inline-flex min-h-10 items-center text-sm font-semibold text-purple-800 md:hidden">
                   Open document &rarr;
                 </Link>
               </div>

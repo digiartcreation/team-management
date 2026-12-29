@@ -38,7 +38,7 @@ export default function ExpandableEntry({ children, className, ...label }: Entry
     <article className="min-w-0 max-md:rounded-lg max-md:border max-md:border-slate-200 max-md:bg-white max-md:shadow-sm">
       <button type="button" aria-expanded={expanded} aria-controls={panel}
         onClick={() => setExpanded(value => !value)}
-        className="group flex w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left focus-visible:ring-2 focus-visible:ring-purple-500 md:hidden">
+        className="group flex min-h-14 w-full items-center justify-between gap-3 rounded-lg px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 md:hidden">
         <EntryLabel {...label} />
       </button>
       <div id={panel} className={`${className} max-md:border-t max-md:border-slate-100 ${expanded ? "" : "max-md:hidden"}`}>
