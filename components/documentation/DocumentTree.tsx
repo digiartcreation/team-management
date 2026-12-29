@@ -1,97 +1,84 @@
 import Link from "next/link";
-import type { Collection, Folder } from "@/lib/documentFolders";
+import { folderUrl, type Collection, type Folder } from "@/lib/documentFolders";
 
 type Entry = { id: string; title: string; folderId: string | null };
 
-function PageLink({ entry, activeId }: { entry: Entry; activeId: string }) {
-  return (
-    <Link
-      href={`/documentation/${entry.id}?workspace=1`}
-      prefetch={false}
-      aria-current={entry.id === activeId ? "page" : undefined}
-      className={`block min-h-9 rounded-md px-3 py-2 text-sm leading-5 transition [overflow-wrap:anywhere] ${
-        entry.id === activeId
+function PageLinks({ entries, tab, activeId }: { entries: Entry[]; tab: Collection; activeId: string }) {
+  return <ul className="space-y-0.5">
+    {entries.map(entry => <li key={entry.id}>
+      <Link href={`/documentation/${entry.id}?workspace=1&tab=${tab}`} prefetch={false}
+        aria-current={entry.id === activeId ? "page" : undefined}
+        className={`block min-h-9 rounded-md px-3 py-2 text-sm leading-5 [overflow-wrap:anywhere] ${entry.id === activeId
           ? "bg-purple-50 font-semibold text-purple-800 ring-1 ring-inset ring-purple-100"
-          : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
-      }`}
-    >
-      {entry.title}
-    </Link>
-  );
+          : "text-slate-600 hover:bg-slate-50 hover:text-purple-800"}`}>
+        {entry.title}
+      </Link>
+    </li>)}
+  </ul>;
 }
 
-function FolderBranch({
-  folder,
-  folders,
-  entries,
-  activeId,
-}: {
-  folder: Folder;
-  folders: Folder[];
-  entries: Entry[];
-  activeId: string;
+function FolderBranch({ folder, folders, entries, tab, activeId, activeFolderId }: {
+  folder: Folder; folders: Folder[]; entries: Entry[]; tab: Collection; activeId: string; activeFolderId: string | null;
 }) {
   const children = folders.filter(item => item.parentId === folder.id);
   const pages = entries.filter(item => item.folderId === folder.id);
-  const containsActive = pages.some(page => page.id === activeId) || children.some(child =>
-    entries.some(page => page.id === activeId && page.folderId && isWithin(child.id, page.folderId, folders))
-  );
-  return (
-    <li>
-      <details open={containsActive} className="group/folder">
-        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-          <svg aria-hidden className="size-3.5 shrink-0 text-slate-400 transition group-open/folder:rotate-90" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
-          <svg aria-hidden className="size-4 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
-          <span className="min-w-0 flex-1 truncate">{folder.name}</span>
-        </summary>
-        <ul className="ml-3 border-l border-slate-200 pl-2">
-          {pages.map(page => <li key={page.id}><PageLink entry={page} activeId={activeId} /></li>)}
-          {children.map(child => <FolderBranch key={child.id} folder={child} folders={folders} entries={entries} activeId={activeId} />)}
-        </ul>
-      </details>
-    </li>
-  );
+  const open = folder.id === activeFolderId || isAncestor(folder.id, activeFolderId, folders);
+  return <li>
+    <details open={open} className="group/folder">
+      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
+        <svg aria-hidden className="size-3.5 shrink-0 text-slate-400 transition group-open/folder:rotate-90" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
+        <svg aria-hidden className="size-4 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
+        <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+      </summary>
+      <div className="ml-3 border-l border-slate-200 pl-2">
+        <Link href={folderUrl(tab, folder.id)} className="block min-h-9 rounded-md px-3 py-2 text-xs font-semibold text-purple-800 hover:bg-purple-50">Open folder</Link>
+        <PageLinks entries={pages} tab={tab} activeId={activeId} />
+        {children.length > 0 && <ul className="space-y-0.5">{children.map(child => <FolderBranch key={child.id} folder={child} folders={folders} entries={entries} tab={tab} activeId={activeId} activeFolderId={activeFolderId} />)}</ul>}
+      </div>
+    </details>
+  </li>;
 }
 
-function isWithin(folderId: string, targetId: string, folders: Folder[]) {
+function isAncestor(folderId: string, activeFolderId: string | null, folders: Folder[]) {
   const byId = new Map(folders.map(folder => [folder.id, folder]));
-  let current = byId.get(targetId);
-  while (current) {
-    if (current.id === folderId) return true;
-    current = current.parentId ? byId.get(current.parentId) : undefined;
+  let current = activeFolderId ? byId.get(activeFolderId) : undefined;
+  while (current?.parentId) {
+    if (current.parentId === folderId) return true;
+    current = byId.get(current.parentId);
   }
   return false;
 }
 
-export default function DocumentTree({
-  tab,
-  folders,
-  entries,
-  activeId,
-}: {
-  tab: Collection;
-  folders: Folder[];
-  entries: Entry[];
-  activeId: string;
+function TreeContents({ tab, folders, entries, activeId, activeFolderId }: {
+  tab: Collection; folders: Folder[]; entries: Entry[]; activeId: string; activeFolderId: string | null;
 }) {
   const roots = folders.filter(folder => !folder.parentId || !folders.some(item => item.id === folder.parentId));
-  const rootPages = entries.filter(entry => !entry.folderId);
-  return (
-    <details className="group/docnav lg:contents">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm lg:hidden [&::-webkit-details-marker]:hidden">
+  return <>
+    <div className="mb-2 flex items-center justify-between px-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tab === "mine" ? "My documents" : "Shared with me"}</p>
+      <span className="text-xs tabular-nums text-slate-400">{entries.length}</span>
+    </div>
+    <div className="max-h-[65svh] overflow-y-auto overscroll-contain lg:max-h-[calc(100svh-12rem)]">
+      <PageLinks entries={entries.filter(entry => !entry.folderId)} tab={tab} activeId={activeId} />
+      <ul className="mt-0.5 space-y-0.5">{roots.map(folder => <FolderBranch key={folder.id} folder={folder} folders={folders} entries={entries} tab={tab} activeId={activeId} activeFolderId={activeFolderId} />)}</ul>
+    </div>
+  </>;
+}
+
+export default function DocumentTree({ tab, folders, entries, activeId, activeFolderId }: {
+  tab: Collection; folders: Folder[]; entries: Entry[]; activeId: string; activeFolderId: string | null;
+}) {
+  const contents = <TreeContents tab={tab} folders={folders} entries={entries} activeId={activeId} activeFolderId={activeFolderId} />;
+  return <div className="min-w-0">
+    <nav aria-label="Document tree" className="hidden min-w-0 self-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block">
+      {contents}
+    </nav>
+    <details className="group/docnav lg:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm [&::-webkit-details-marker]:hidden">
         Browse documents
         <svg aria-hidden className="size-4 text-slate-400 transition group-open/docnav:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m5 7 5 5 5-5" /></svg>
       </summary>
-      <nav aria-label="Document navigation" className="mt-2 hidden min-w-0 rounded-xl border border-slate-200 bg-white p-3 shadow-sm group-open/docnav:block lg:sticky lg:top-6 lg:mt-0 lg:block">
-        <div className="mb-2 flex items-center justify-between px-2">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{tab === "mine" ? "My documents" : "Shared with me"}</p>
-          <span className="text-xs tabular-nums text-slate-400">{entries.length}</span>
-        </div>
-        <ul className="max-h-[65svh] space-y-0.5 overflow-y-auto overscroll-contain lg:max-h-[calc(100svh-12rem)]">
-          {rootPages.map(page => <li key={page.id}><PageLink entry={page} activeId={activeId} /></li>)}
-          {roots.map(folder => <FolderBranch key={folder.id} folder={folder} folders={folders} entries={entries} activeId={activeId} />)}
-        </ul>
-      </nav>
+      <nav aria-label="Document tree" className="mt-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">{contents}</nav>
     </details>
-  );
+  </div>;
 }

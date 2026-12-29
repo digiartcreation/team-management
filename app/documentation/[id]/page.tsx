@@ -93,9 +93,9 @@ export default async function DocumentationViewPage({
 
         {inCollection && <Breadcrumbs folders={folders} folderId={doc.folderId} tab={tab} />}
         <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-          {index.length > 0 && <DocumentTree tab={tab} folders={folders} entries={index} activeId={doc.id} />}
+          {index.length > 0 && <DocumentTree tab={tab} folders={folders} entries={index} activeId={doc.id} activeFolderId={doc.folderId} />}
 
-          <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 lg:col-start-2 xl:p-12">
+          <article className={`min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 ${index.length > 0 ? "lg:col-start-2" : "lg:col-span-2"} xl:p-12`}>
             <header className="flex flex-col gap-4">
               <div className="min-w-0">
                 <p className="mb-2 text-xs font-semibold text-purple-700">
