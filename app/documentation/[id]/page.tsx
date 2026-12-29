@@ -8,6 +8,7 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import CopyDocumentLink from "@/components/documentation/CopyDocumentLink";
 import DeleteDocumentationButton from "@/components/documentation/DeleteDocumentationButton";
 import { Breadcrumbs } from "@/components/documentation/FolderNavigation";
+import DocumentTree from "@/components/documentation/DocumentTree";
 import { collectionFolders, folderUrl } from "@/lib/documentFolders";
 import { documentGroup, readableBy, documentRole, internalShares, visibilityLabels } from "@/lib/documentAccess";
 import { activeViewer, documentPeople, visibleAssignments } from "@/lib/documentUsers";
@@ -72,12 +73,13 @@ export default async function DocumentationViewPage({
   const [folders, index] = inCollection ? await Promise.all([
     collectionFolders(userId, tab),
     prisma.documentation.findMany({
-      where: { ...documentGroup(userId, tab), folderId: doc.folderId },
-      orderBy: [{ title: "asc" }, { id: "asc" }],
-      select: { id: true, title: true },
+      where: documentGroup(userId, tab),
+      orderBy: [{ folderId: "asc" }, { title: "asc" }, { id: "asc" }],
+      select: { id: true, title: true, folderId: true },
     }),
   ]) : [[], []];
-  const position = index.findIndex(item => item.id === doc.id);
+  const folderIndex = index.filter(item => item.folderId === doc.folderId);
+  const position = folderIndex.findIndex(item => item.id === doc.id);
   const backHref = search
     ? `/documentation?tab=${query.tab === "shared" ? "shared" : "mine"}&q=${encodeURIComponent(search)}&page=${getPage(query.page)}`
     : `${folderUrl(tab, inCollection ? doc.folderId : null)}&page=${getPage(query.page)}`;
@@ -91,34 +93,7 @@ export default async function DocumentationViewPage({
 
         {inCollection && <Breadcrumbs folders={folders} folderId={doc.folderId} tab={tab} />}
         <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
-          {index.length > 0 && <nav
-            aria-label="Docs pages"
-            className="min-w-0 self-start rounded-lg border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block"
-          >
-            <p className="px-2 pb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-              {doc.folderId ? "In this folder" : "Documents"}
-            </p>
-            <ul className="grid max-h-40 gap-0.5 overflow-y-auto lg:max-h-[70vh]">
-              {index.map((entry) => (
-                <li key={entry.id}>
-                  {/* No prefetch: the index can list hundreds of documents,
-                      each one a server request when prefetched in view. */}
-                  <Link
-                    href={`/documentation/${entry.id}?workspace=1`}
-                    prefetch={false}
-                    aria-current={entry.id === doc.id ? "page" : undefined}
-                    className={`block break-words rounded px-2 py-1.5 text-sm transition ${
-                      entry.id === doc.id
-                        ? "bg-[#F3E8FF] font-medium text-[#770FC2]"
-                        : "text-slate-600 hover:bg-slate-50 hover:text-slate-950"
-                    }`}
-                  >
-                    {entry.title}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>}
+          {index.length > 0 && <DocumentTree tab={tab} folders={folders} entries={index} activeId={doc.id} />}
 
           <article className="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 lg:col-start-2 xl:p-12">
             <header className="flex flex-col gap-4">
@@ -157,9 +132,9 @@ export default async function DocumentationViewPage({
             <div className="mt-6 border-t border-slate-100 pt-2">
               <DocumentBody doc={doc} />
             </div>
-            {position >= 0 && index.length > 1 && (
+            {position >= 0 && folderIndex.length > 1 && (
               <nav aria-label="Continue reading" className="mt-10 grid grid-cols-2 gap-4 border-t border-slate-200 pt-5 text-sm">
-                {[index[position - 1], index[position + 1]].map((item, i) => item && (
+                {[folderIndex[position - 1], folderIndex[position + 1]].map((item, i) => item && (
                   <Link key={item.id} href={`/documentation/${item.id}?workspace=1`}
                     className={`min-w-0 break-words font-medium text-purple-800 hover:underline ${i ? "col-start-2 text-right" : ""}`}>
                     <span className="mb-1 block text-xs text-slate-500">{i ? "Next →" : "← Previous"}</span>
