@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { folderUrl, type Collection, type Folder } from "@/lib/documentFolders";
+import type { Collection, Folder } from "@/lib/documentFolders";
 
 type Entry = { id: string; title: string; folderId: string | null };
+
+function collectionFolderUrl(tab: Collection, id: string) {
+  return `/documentation?tab=${tab}&folder=${encodeURIComponent(id)}`;
+}
 
 function PageLinks({ entries, tab, activeId }: { entries: Entry[]; tab: Collection; activeId: string }) {
   return <ul className="space-y-0.5">
@@ -35,7 +39,7 @@ function FolderBranch({ folder, folders, entries, tab, activeId, activeFolderId 
         className="col-start-1 row-start-1 flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500">
         <svg aria-hidden className={`size-4 transition-transform ${expanded ? "rotate-90" : ""}`} viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
       </button>
-      <Link href={folderUrl(tab, folder.id)} className={`col-start-2 row-start-1 flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-sm font-semibold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${folder.id === activeFolderId ? "bg-purple-50 text-purple-800" : "text-slate-700 hover:bg-slate-50 hover:text-purple-800"}`}>
+      <Link href={collectionFolderUrl(tab, folder.id)} className={`col-start-2 row-start-1 flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-sm font-semibold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${folder.id === activeFolderId ? "bg-purple-50 text-purple-800" : "text-slate-700 hover:bg-slate-50 hover:text-purple-800"}`}>
         <svg aria-hidden className="size-4 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
         <span className="min-w-0 flex-1">{folder.name}</span>
       </Link>
