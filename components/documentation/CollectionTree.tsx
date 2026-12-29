@@ -22,20 +22,19 @@ function FolderBranch({ folder, folders, entries, tab, activeId, activeFolderId 
   const pages = entries.filter(item => item.folderId === folder.id);
   const expanded = folder.id === activeFolderId || isAncestor(folder.id, activeFolderId, folders);
   return <li>
-    <details open={expanded} className="group/folder">
-      <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 rounded-md px-2 text-sm font-medium text-slate-700 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-        <svg aria-hidden className="size-3.5 shrink-0 text-slate-400 transition group-open/folder:rotate-90" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
-        <svg aria-hidden className="size-4 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
-        <span className="min-w-0 flex-1 truncate">{folder.name}</span>
+    <details open={expanded} className="group/folder grid grid-cols-[2rem_minmax(0,1fr)]">
+      <summary aria-label={`Expand ${folder.name}`} className="col-start-1 row-start-1 flex min-h-11 cursor-pointer list-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 [&::-webkit-details-marker]:hidden">
+        <svg aria-hidden className="size-3.5 transition group-open/folder:rotate-90" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
       </summary>
-      <div className="ml-3 border-l border-slate-200 pl-2">
-        <Link href={folderUrl(tab, folder.id)} aria-current={folder.id === activeFolderId ? "page" : undefined}
-          className="block min-h-9 rounded-md px-3 py-2 text-xs font-semibold text-purple-800 hover:bg-purple-50">View folder</Link>
-        <ul className="space-y-0.5">
+      <Link href={folderUrl(tab, folder.id)} aria-current={folder.id === activeFolderId ? "page" : undefined}
+        className={`col-start-2 row-start-1 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-sm font-semibold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${folder.id === activeFolderId ? "bg-purple-50 text-purple-800" : "text-slate-700 hover:bg-slate-50 hover:text-purple-800"}`}>
+        <svg aria-hidden className="size-4 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
+        <span className="min-w-0 flex-1">{folder.name}</span>
+      </Link>
+      <ul className="col-span-2 ml-4 space-y-0.5 border-l border-slate-200 py-1 pl-3">
           {pages.map(entry => <DocumentLink key={entry.id} entry={entry} tab={tab} activeId={activeId} />)}
           {children.map(child => <FolderBranch key={child.id} folder={child} folders={folders} entries={entries} tab={tab} activeId={activeId} activeFolderId={activeFolderId} />)}
-        </ul>
-      </div>
+      </ul>
     </details>
   </li>;
 }
@@ -76,12 +75,15 @@ export default function CollectionTree({ tab, folders, entries, activeId, active
     <aside aria-label="Document tree" className="hidden min-w-0 self-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block">
       {content}
     </aside>
-    <details className="group/collection-tree lg:hidden">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm [&::-webkit-details-marker]:hidden">
-        Browse {tab === "mine" ? "my documents" : "shared documents"}
+    <details className="group/collection-tree relative z-30 lg:hidden">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2">
+          <svg aria-hidden className="size-4 shrink-0 text-purple-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 5h16M4 12h16M4 19h16" /><circle cx="8" cy="5" r="1" fill="currentColor"/><circle cx="8" cy="12" r="1" fill="currentColor"/><circle cx="8" cy="19" r="1" fill="currentColor"/></svg>
+          <span>Browse folders and documents</span>
+        </span>
         <svg aria-hidden className="size-4 text-slate-400 transition group-open/collection-tree:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m5 7 5 5 5-5" /></svg>
       </summary>
-      <aside aria-label="Document tree" className="mt-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm">{content}</aside>
+      <aside aria-label="Document tree" className="absolute inset-x-0 top-full mt-2 max-h-[min(65svh,28rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xl ring-1 ring-slate-900/5">{content}</aside>
     </details>
   </div>;
 }

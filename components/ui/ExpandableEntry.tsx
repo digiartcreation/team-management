@@ -12,14 +12,16 @@ type EntryLabelProps = {
 export function EntryLabel({ name, title, badge }: EntryLabelProps) {
   return (
     <>
-      <span className="flex min-w-0 items-center gap-3">
+      <span className="flex min-w-0 flex-1 items-center gap-3">
         <span aria-hidden className="shrink-0"><Avatar name={name} /></span>
-        <span className="truncate text-sm font-semibold text-slate-900">{title}</span>
-        <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-medium text-slate-500">
-          {badge}
+        <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="min-w-0 flex-1 text-sm font-semibold leading-5 text-slate-900 [overflow-wrap:anywhere]">{title}</span>
+          <span className="shrink-0 rounded-md bg-slate-100 px-2 py-1 text-xs font-medium text-slate-600">
+            {badge}
+          </span>
         </span>
       </span>
-      <span aria-hidden className="shrink-0 -rotate-90 text-xs text-slate-400 transition-transform group-aria-expanded:rotate-0">
+      <span aria-hidden className="ml-auto shrink-0 -rotate-90 text-xs text-slate-400 transition-transform group-aria-expanded:rotate-0">
         &#9660;
       </span>
     </>

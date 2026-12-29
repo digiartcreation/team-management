@@ -8,15 +8,15 @@ export function Breadcrumbs({ folders, folderId, tab }: {
   folders: Folder[]; folderId: string | null; tab: Collection;
 }) {
   return (
-    <nav aria-label="Document path" className="flex min-w-0 items-center gap-1.5 overflow-x-auto whitespace-nowrap text-sm font-medium text-slate-600 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <nav aria-label="Document path" className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-sm font-medium text-slate-600">
       <Link href={folderUrl(tab)} className="shrink-0 rounded-md px-2 py-1.5 hover:bg-purple-50 hover:text-purple-800">
         <span className="sm:hidden">{tab === "mine" ? "My docs" : "Shared"}</span>
         <span className="hidden sm:inline">{tab === "mine" ? "My documents" : "Shared with me"}</span>
       </Link>
       {folderPath(folders, folderId).map(folder => (
-        <span key={folder.id} className="flex shrink-0 items-center gap-1.5">
+        <span key={folder.id} className="flex min-w-0 max-w-full items-center gap-1.5">
           <svg aria-hidden className="size-3.5 text-slate-400" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
-          <Link href={folderUrl(tab, folder.id)} title={folder.name} className="max-w-[45vw] truncate rounded-md px-2 py-1.5 text-purple-800 hover:bg-purple-50 sm:max-w-64">{folder.name}</Link>
+          <Link href={folderUrl(tab, folder.id)} title={folder.name} className="max-w-[calc(100vw-5rem)] truncate rounded-md px-2 py-1.5 text-purple-800 hover:bg-purple-50 sm:max-w-64">{folder.name}</Link>
         </span>
       ))}
     </nav>
