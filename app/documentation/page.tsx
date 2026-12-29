@@ -7,7 +7,8 @@ import DashboardLayout from "@/components/layout/DashboardLayout";
 import PaginationControls from "@/components/layout/PaginationControls";
 import FormDialog from "@/components/ui/FormDialog";
 import ExpandableEntry from "@/components/ui/ExpandableEntry";
-import { FolderDialog, FolderNavigation } from "@/components/documentation/FolderNavigation";
+import { Breadcrumbs, FolderDialog } from "@/components/documentation/FolderNavigation";
+import CollectionTree from "@/components/documentation/CollectionTree";
 import { collectionFolders, folderOptions, ownFolders } from "@/lib/documentFolders";
 import ActionMenu from "@/components/ui/ActionMenu";
 import DeleteMenuAction from "@/components/ui/DeleteMenuAction";
@@ -16,7 +17,7 @@ import { documentationText } from "@/lib/documentation";
 import { documentGroup, documentRole, readableBy, visibilityLabels } from "@/lib/documentAccess";
 import { activeViewer } from "@/lib/documentUsers";
 import PermissionBadge from "@/components/documentation/PermissionBadge";
-import { deleteDocumentation, moveDocument } from "@/app/documentation/actions";
+import { deleteDocumentation, deleteFolder, moveDocument } from "@/app/documentation/actions";
 
 const dateFormatter = new Intl.DateTimeFormat("en", {
   year: "numeric",
@@ -72,7 +73,7 @@ export default async function DocumentationListPage({
     ],
   } : { ...documentGroup(userId, tab), folderId };
 
-  const [pages, totalPages] = await Promise.all([
+  const [pages, totalPages, treeEntries] = await Promise.all([
     prisma.documentation.findMany({
       where,
       ...getPagination(page),
@@ -93,6 +94,11 @@ export default async function DocumentationListPage({
       },
     }),
     prisma.documentation.count({ where }),
+    q ? Promise.resolve([] as { id: string; title: string; folderId: string | null }[]) : prisma.documentation.findMany({
+      where: documentGroup(userId, tab),
+      orderBy: [{ folderId: "asc" }, { title: "asc" }, { id: "asc" }],
+      select: { id: true, title: true, folderId: true },
+    }),
   ]);
 
   const documents = pages.map(doc => {
@@ -170,7 +176,20 @@ export default async function DocumentationListPage({
           <div><button className="rounded-lg bg-purple-50 px-4 py-2.5 text-sm font-semibold text-purple-800 hover:bg-purple-100">Search</button></div>
         </form>
 
-        {!q && <FolderNavigation folders={folders} tab={tab} current={current} />}
+        <div className={`grid gap-4 lg:items-start ${q ? "grid-cols-1" : "lg:grid-cols-[250px_minmax(0,1fr)] lg:gap-6"}`}>
+        {!q && <CollectionTree tab={tab} folders={folders} entries={treeEntries} activeFolderId={folderId} />}
+        <div className="min-w-0">
+        {!q && <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <Breadcrumbs folders={folders} folderId={folderId} tab={tab} />
+          {current && tab === "mine" && <div className="flex items-center gap-4">
+            <FolderDialog parentId={current.parentId} folder={current} />
+            <FormDialog title="Delete folder?" trigger="Delete folder" submit="Delete folder" action={deleteFolder}
+              className="text-sm font-medium text-red-700 hover:underline">
+              <input type="hidden" name="id" value={current.id} />
+              <p className="break-words text-sm">Delete &ldquo;{current.name}&rdquo;? Only empty folders can be deleted.</p>
+            </FormDialog>
+          </div>}
+        </div>}
         <section className="grid grid-cols-1 gap-4 md:block md:divide-y md:divide-slate-100 md:rounded-xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
           {documents.length === 0 && (
             <div className="p-8 text-center text-sm text-slate-500">
@@ -219,6 +238,8 @@ export default async function DocumentationListPage({
           page={page} total={totalPages} pageSize={PAGE_SIZE} basePath="/documentation"
           searchParams={{ tab, q, folder: folderId ?? undefined }}
         />}
+        </div>
+        </div>
       </div>
     </DashboardLayout>
   );
