@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { folderUrl, type Collection, type Folder } from "@/lib/documentFolders";
 
 type Entry = { id: string; title: string; folderId: string | null };
@@ -21,21 +24,25 @@ function FolderBranch({ folder, folders, entries, tab, activeId, activeFolderId 
   const children = folders.filter(item => item.parentId === folder.id);
   const pages = entries.filter(item => item.folderId === folder.id);
   const expanded = folder.id === activeFolderId || isAncestor(folder.id, activeFolderId, folders);
+  const [open, setOpen] = useState(expanded);
+  useEffect(() => { if (expanded) setOpen(true); }, [expanded]);
   return <li>
-    <details open={expanded} className="group/folder grid grid-cols-[2rem_minmax(0,1fr)]">
-      <summary aria-label={`Expand ${folder.name}`} className="col-start-1 row-start-1 flex min-h-11 cursor-pointer list-none items-center justify-center rounded-md text-slate-400 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 [&::-webkit-details-marker]:hidden">
-        <svg aria-hidden className="size-3.5 transition group-open/folder:rotate-90" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
-      </summary>
+    <div className="grid grid-cols-[2.75rem_minmax(0,1fr)] items-center">
+      <button type="button" aria-label={`${open ? "Collapse" : "Expand"} ${folder.name}`} aria-expanded={open}
+        onClick={() => setOpen(value => !value)}
+        className="col-start-1 row-start-1 flex size-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500">
+        <svg aria-hidden className={`size-4 transition-transform ${open ? "rotate-90" : ""}`} viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
+      </button>
       <Link href={folderUrl(tab, folder.id)} aria-current={folder.id === activeFolderId ? "page" : undefined}
-        className={`col-start-2 row-start-1 flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-sm font-semibold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${folder.id === activeFolderId ? "bg-purple-50 text-purple-800" : "text-slate-700 hover:bg-slate-50 hover:text-purple-800"}`}>
+        className={`col-start-2 row-start-1 flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2 text-sm font-semibold [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500 ${folder.id === activeFolderId ? "bg-purple-50 text-purple-800" : "text-slate-700 hover:bg-slate-50 hover:text-purple-800"}`}>
         <svg aria-hidden className="size-4 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
         <span className="min-w-0 flex-1">{folder.name}</span>
       </Link>
-      <ul className="col-span-2 ml-4 space-y-0.5 border-l border-slate-200 py-1 pl-3">
+    </div>
+    {open && <ul className="ml-[1.375rem] space-y-0.5 border-l border-slate-200 py-1 pl-3">
           {pages.map(entry => <DocumentLink key={entry.id} entry={entry} tab={tab} activeId={activeId} />)}
           {children.map(child => <FolderBranch key={child.id} folder={child} folders={folders} entries={entries} tab={tab} activeId={activeId} activeFolderId={activeFolderId} />)}
-      </ul>
-    </details>
+    </ul>}
   </li>;
 }
 
