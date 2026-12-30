@@ -9,7 +9,7 @@ import FormDialog from "@/components/ui/FormDialog";
 import ExpandableEntry from "@/components/ui/ExpandableEntry";
 import { Breadcrumbs, FolderDialog } from "@/components/documentation/FolderNavigation";
 import CollectionTree from "@/components/documentation/CollectionTree";
-import { collectionFolders, folderOptions, ownFolders } from "@/lib/documentFolders";
+import { collectionFolders, folderOptions, folderUrl, ownFolders } from "@/lib/documentFolders";
 import ActionMenu from "@/components/ui/ActionMenu";
 import DeleteMenuAction from "@/components/ui/DeleteMenuAction";
 import { getPage, getPagination, PAGE_SIZE } from "@/lib/pagination";
@@ -58,6 +58,7 @@ export default async function DocumentationListPage({
   const folders = q ? await ownFolders(userId) : await collectionFolders(userId, tab);
   const current = folders.find(folder => folder.id === folderId);
   if (folderId && !current) notFound();
+  const childFolders = folders.filter(folder => folder.parentId === (current?.id ?? null));
   const options = tab === "mine" || q ? folderOptions(folders) : [];
   const destination = tab === "mine" ? current?.id : undefined;
 
@@ -190,6 +191,20 @@ export default async function DocumentationListPage({
             </FormDialog>
           </div>}
         </div>}
+        {!q && childFolders.length > 0 && <section aria-label="Folders" className="mb-4 md:hidden">
+          <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">Folders</h2>
+          <ul className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+            {childFolders.map(folder => <li key={folder.id} className="border-b border-slate-100 last:border-b-0">
+              <Link href={folderUrl(tab, folder.id)} prefetch={false}
+                className="flex min-h-14 items-center gap-3 px-4 py-3 text-sm font-semibold text-slate-800 transition hover:bg-purple-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-purple-500">
+                <svg aria-hidden className="size-5 shrink-0 text-purple-600" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h5l2 2H19a2 2 0 0 1 2 2v9.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-12Z" /></svg>
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{folder.name}</span>
+                <svg aria-hidden className="size-4 shrink-0 text-slate-400" viewBox="0 0 16 16" fill="currentColor"><path d="m5 3 5 5-5 5V3Z" /></svg>
+              </Link>
+            </li>)}
+          </ul>
+        </section>}
+        {!q && <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wide text-slate-500 md:hidden">Documents</h2>}
         <section className="grid grid-cols-1 gap-4 md:block md:divide-y md:divide-slate-100 md:rounded-xl md:border md:border-slate-200 md:bg-white md:shadow-sm">
           {documents.length === 0 && (
             <div className="p-8 text-center text-sm text-slate-500">

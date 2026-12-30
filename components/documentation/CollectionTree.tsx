@@ -82,19 +82,9 @@ export default function CollectionTree({ tab, folders, entries, activeId, active
   tab: Collection; folders: Folder[]; entries: Entry[]; activeId?: string; activeFolderId: string | null;
 }) {
   const content = <TreeContents tab={tab} folders={folders} entries={entries} activeId={activeId} activeFolderId={activeFolderId} />;
-  return <div className="min-w-0">
-    <aside aria-label="Document tree" className="hidden min-w-0 self-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6 lg:block">
+  return <div className="hidden min-w-0 lg:block">
+    <aside aria-label="Document tree" className="min-w-0 self-start rounded-xl border border-slate-200 bg-white p-3 shadow-sm lg:sticky lg:top-6">
       {content}
     </aside>
-    <details className="group/collection-tree relative z-30 lg:hidden">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500 [&::-webkit-details-marker]:hidden">
-        <span className="flex min-w-0 items-center gap-2">
-          <svg aria-hidden className="size-4 shrink-0 text-purple-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="M4 5h16M4 12h16M4 19h16" /><circle cx="8" cy="5" r="1" fill="currentColor"/><circle cx="8" cy="12" r="1" fill="currentColor"/><circle cx="8" cy="19" r="1" fill="currentColor"/></svg>
-          <span>Browse folders and documents</span>
-        </span>
-        <svg aria-hidden className="size-4 text-slate-400 transition group-open/collection-tree:rotate-180" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7"><path d="m5 7 5 5 5-5" /></svg>
-      </summary>
-      <aside aria-label="Document tree" className="absolute inset-x-0 top-full mt-2 max-h-[min(65svh,28rem)] overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 shadow-xl ring-1 ring-slate-900/5">{content}</aside>
-    </details>
   </div>;
 }
